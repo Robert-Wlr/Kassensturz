@@ -20,6 +20,8 @@ const People = (() => {
     const cents = x.payer === p.id ? -s.me : x.payer === 'me' && s.by[p.id] !== undefined ? s.by[p.id] : 0;
     return { x, cents: Math.round(cents * times) };
   }).filter((l) => l.cents);
+  // An wen zahlt die Person sonst noch? Das ist deren Sache und kommt in keiner Summe vor.
+  const elsewhere = (p) => [...new Set(shareable().filter((x) => x.payer !== 'me' && x.payer !== p.id && x.shares.some((s) => s.id === p.id)).map((x) => nameOf(x.payer)))];
   const net = (p, ym) => lines(p, ym).reduce((t, l) => t + l.cents, 0);
   // Person an- oder abhaken. Platz einer Person ohne Namen wird zuerst besetzt.
   const toggle = (x, id) => {
@@ -50,5 +52,5 @@ const People = (() => {
     return first.length > 2 && new RegExp('(^|[^a-z])' + first.replace(/[^a-z0-9]/g, '.') + '([^a-z]|$)').test(norm(s.rowsName || s.name)) && (s.type === 'in' ? n > 0 : n < 0);
   });
   const names = (x) => x.shares.map((s) => nameOf(s.id));
-  return { get, nameOf, add, idFor, shareable, lines, net, toggle, remove, letter, inBank, names };
+  return { get, nameOf, add, idFor, shareable, lines, elsewhere, net, toggle, remove, letter, inBank, names };
 })();
