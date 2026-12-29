@@ -293,7 +293,7 @@ const UI = (() => {
     const block = (title, body) => `<div class="tear"></div><h3>${title}</h3>${body}`;
     return `<div class="paper"><div class="sheet">${head('Einstellungen und Daten')}
       ${demo ? '<p>Du siehst gerade die Demo. Dropbox, Passwort und Passkey stehen bereit, sobald du deinen eigenen Kassensturz anlegst.</p><button type="button" class="primary" data-act="leaveDemo">Eigene Daten eingeben</button>' : `<button type="button" class="outline" data-act="lock">Jetzt sperren</button>
-      ${block('Dropbox', `<p id="cloud-text" class="hint">${esc(Cloud.status())}</p>${!Cloud.ready() ? '' : !Cloud.on() || Cloud.needLogin() ? `<button type="button" class="primary" data-act="cloudConnect">${Cloud.needLogin() ? 'Neu anmelden' : 'Mit Dropbox verbinden'}</button>` : '<button type="button" class="outline" data-act="cloudSync">Jetzt abgleichen</button>'}${Cloud.on() ? '<button type="button" class="text" data-act="cloudOff">Verbindung trennen</button>' : ''}`)}
+      ${block('Dropbox', `<p id="cloud-text" class="hint">${esc(Cloud.status())}</p><p id="cloud-last" class="last">${esc(Cloud.last())}</p>${!Cloud.ready() ? '' : !Cloud.on() || Cloud.needLogin() ? `<button type="button" class="primary" data-act="cloudConnect">${Cloud.needLogin() ? 'Neu anmelden' : 'Mit Dropbox verbinden'}</button>` : '<button type="button" class="outline" data-act="cloudSync">Jetzt abgleichen</button>'}${Cloud.on() ? '<button type="button" class="text" data-act="cloudOff">Verbindung trennen</button>' : ''}`)}
       ${block('Sicherheit', `${field('Automatisch sperren', `<select data-set="lock">${opt([[1, 'nach 1 Minute'], [5, 'nach 5 Minuten'], [15, 'nach 15 Minuten'], [60, 'nach 1 Stunde'], [0, 'nie, nur beim Schließen']], DB.lock)}</select>`)}<div id="bio">${Vault.hasPasskey() ? '<p class="hint">Gesicht oder Finger ist auf diesem Gerät eingerichtet.</p><button type="button" class="text" data-act="bioOff">Auf diesem Gerät entfernen</button>' : '<button type="button" class="outline" data-act="bioAdd">Gesicht oder Finger einrichten</button>'}</div>
         <details class="card"><summary><span>Passwort ändern</span></summary><div class="card-body"><form data-form="password">${pw('pw0', 'Bisheriges Passwort', 'current-password')}${pw('pw1', 'Neues Passwort', 'new-password')}${pw('pw2', 'Noch einmal', 'new-password')}<p id="gate-note" class="error" role="alert" hidden></p><button class="primary">Passwort ändern</button></form></div></details>
         <button type="button" class="text" data-act="codeNew">Neuen Ersatzschlüssel erzeugen</button>`)}
@@ -469,7 +469,7 @@ const UI = (() => {
   let wasWide = wide();
   window.addEventListener('resize', () => { if (wasWide !== wide()) { wasWide = wide(); if (!$('app').hidden) draw(); } });
 
-  const cloudChanged = () => { $('cloud-dot').hidden = !Cloud.alarm(); if ($('cloud-text')) { if (view === 'mehr' && !Cloud.busy() && document.activeElement.tagName !== 'INPUT') drawPanel(); else $('cloud-text').textContent = Cloud.status(); } };
+  const cloudChanged = () => { $('cloud-dot').hidden = !Cloud.alarm(); if ($('cloud-text')) { if (view === 'mehr' && !Cloud.busy() && document.activeElement.tagName !== 'INPUT') drawPanel(); else { $('cloud-text').textContent = Cloud.status(); $('cloud-last').textContent = Cloud.last(); } } };
   const start = async () => {
     setDiscreet(store.get('kassensturz-diskret') === '1');
     history.replaceState(null, '');

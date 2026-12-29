@@ -14,7 +14,8 @@ const Cloud = (() => {
   const ready = () => !!CONFIG.dropboxKey;
   const status = () => !ready() ? 'Noch nicht eingerichtet. Dafür fehlt der App-Key in config.js, die Anleitung steht im README.'
     : !st ? (error || 'Einmal anmelden. Danach wird jede Änderung automatisch gesichert, verschlüsselt mit deinem Passwort.')
-    : busy ? 'Wird abgeglichen …' : error || (st.dirty ? 'Änderungen sind noch nicht gesichert.' : st.last ? 'Gesichert ' + time(st.last) + '.' : 'Verbunden.');
+    : busy ? 'Wird gesichert …' : error || (st.dirty ? 'Die letzte Änderung wird gleich gesichert.' : 'Neue Einträge und Änderungen werden automatisch gesichert, verschlüsselt mit deinem Passwort.');
+  const last = () => st ? 'Letzte Sicherung: ' + (st.last ? time(st.last) : 'noch keine') : '';
   const paint = () => { if (typeof UI !== 'undefined') UI.cloudChanged(); };
 
   const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -49,7 +50,7 @@ const Cloud = (() => {
         const f = await download();
         if (!f) return 'In Dropbox liegt noch kein Kassensturz. Leg ein Passwort fest, dann wird er dort gesichert.';
         Vault.put(f.text);
-        Object.assign(st, { rev: f.rev, dirty: false, last: Date.now() });
+        Object.assign(st, { rev: f.rev, dirty: false, last: Date.parse(f.at) });
         save();
         return 'Aus Dropbox geladen. Öffne ihn mit deinem Passwort.';
       }
@@ -90,7 +91,7 @@ const Cloud = (() => {
     if (!Vault.put(f.text)) throw new Error('voll');
     Vault.adopt(f.file);
     DB = cleanDb(data);
-    Object.assign(st, { rev: f.rev, dirty: false, last: Date.now() });
+    Object.assign(st, { rev: f.rev, dirty: false, last: Date.parse(f.at) });
     save();
     UI.dataChanged();
   };
@@ -98,7 +99,7 @@ const Cloud = (() => {
     const m = await meta();
     if (!st) return;
     if (!m) { await upload(''); return; }
-    if (m.rev === st.rev) { if (!st.dirty) { st.last = Date.now(); save(); } else if (!await upload(st.rev)) again = true; return; }
+    if (m.rev === st.rev) { if (st.dirty && !await upload(st.rev)) again = true; return; }
     if (!Vault.isOpen()) return; // gesperrt: Vergleich nach dem Entsperren
     const before = changes, f = await download();
     if (!st || !f || !Vault.isOpen()) return;
@@ -108,7 +109,7 @@ const Cloud = (() => {
     if (UI.busy()) { error = 'In Dropbox liegt ein anderer Stand als auf diesem Gerät.'; return; }
     error = 'In Dropbox liegt ein anderer Stand. Tippe auf „Jetzt abgleichen“.';
     const keep = { label: 'Stand dieses Geräts behalten', run: () => { if (st) { Object.assign(st, { rev: f.rev, dirty: true }); save(); sync(); } } };
-    if (!mine) UI.ask('Anderer Kassensturz in Dropbox', 'Die Datei dort gehört zu einem anderen Tresor mit eigenem Passwort, geändert ' + time(Date.parse(f.at)) + '.\n\nWenn du sie lädst, werden die Daten auf diesem Gerät ersetzt und du brauchst das Passwort von dort.', [{ label: 'Tresor aus Dropbox laden', run: () => { Vault.put(f.text); Vault.dropPasskey(); Object.assign(st, { rev: f.rev, dirty: false, last: Date.now() }); save(); error = ''; UI.lock(); } }, keep], 'Später entscheiden');
+    if (!mine) UI.ask('Anderer Kassensturz in Dropbox', 'Die Datei dort gehört zu einem anderen Tresor mit eigenem Passwort, geändert ' + time(Date.parse(f.at)) + '.\n\nWenn du sie lädst, werden die Daten auf diesem Gerät ersetzt und du brauchst das Passwort von dort.', [{ label: 'Tresor aus Dropbox laden', run: () => { Vault.put(f.text); Vault.dropPasskey(); Object.assign(st, { rev: f.rev, dirty: false, last: Date.parse(f.at) }); save(); error = ''; UI.lock(); } }, keep], 'Später entscheiden');
     else UI.ask('Welcher Stand soll gelten?', 'Seit dem letzten Abgleich gab es hier und auf einem anderen Gerät Änderungen.\n\nDieses Gerät: ' + DB.items.length + ' Posten\nDropbox: ' + (data.items || []).length + ' Posten, geändert ' + time(Date.parse(f.at)) + '\n\nDer andere Stand wird ersetzt.', [{ label: 'Stand aus Dropbox laden', run: () => { if (st) { take(f, data); error = ''; paint(); } } }, keep], 'Später entscheiden');
   };
   const sync = async () => {
@@ -134,7 +135,8 @@ const Cloud = (() => {
     timer = setTimeout(sync, 1500);
   };
   const disconnect = () => { clearTimeout(timer); st = null; error = ''; needLogin = false; save(); paint(); };
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  // Beim Verlassen der App sofort sichern, falls noch etwas offen ist
+  document.addEventListener('visibilitychange', () => { if (!document.hidden || (st && st.dirty)) sync(); });
   window.addEventListener('online', sync);
-  return { ready, connect, finishLogin, sync, changed, disconnect, status, on: () => !!st, needLogin: () => needLogin, alarm: () => !!error, busy: () => busy };
+  return { ready, connect, finishLogin, sync, changed, disconnect, status, last, on: () => !!st, needLogin: () => needLogin, alarm: () => !!error, busy: () => busy };
 })();
