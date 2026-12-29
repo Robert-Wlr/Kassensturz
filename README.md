@@ -6,6 +6,8 @@ https://robert-wlr.github.io/Kassensturz/ · [Alles auf einen Blick](https://rob
 
 - **Monatsbon:** Jahreszahlungen stehen im Monat der Abbuchung oder werden auf Wunsch verteilt. Eigene Rhythmen wie „alle 6 Wochen“ gehen auch.
 - **Abowächter:** Kündigungsfristen, Probezeiten, Preiserhöhungen und „Nutzt du das noch?“
+- **Erinnerungen:** Kündigungsfristen in Google Kalender oder eine andere Kalender-App eintragen, auf Wunsch zusätzlich per Mail
+- **Eigene Kategorien:** hinzufügen, umbenennen, löschen
 - **Was wäre, wenn:** Posten wegdenken und sehen, was mehr übrig bliebe
 - **Bankdatei einlesen:** CSV oder Excel. Die App erkennt regelmäßige Zahlungen, schlägt sie vor und merkt sich, was Ansparungen sind.
 - **Rückblick:** Was pro Monat und Jahr wirklich übrig blieb
@@ -16,7 +18,7 @@ https://robert-wlr.github.io/Kassensturz/ · [Alles auf einen Blick](https://rob
 - Alles wird im Browser gerechnet. Es gibt keinen Server, keine Statistik und keine fremden Schriften.
 - Gespeichert wird nur verschlüsselt (AES-256-GCM). Der Schlüssel hängt am Passwort (PBKDF2, 600.000 Runden), am Ersatzschlüssel und auf Wunsch am Passkey des Geräts.
 - Aus Bankdateien bleiben nur angenommene Posten, Monatssummen und gemerkte Empfängernamen. Die Buchungen selbst werden nicht gespeichert.
-- In Dropbox liegt nur die verschlüsselte Datei `Kassensturz.json`. Die einzige Verbindung nach außen geht zu Dropbox.
+- In Dropbox liegt nur die verschlüsselte Datei `Kassensturz.json`. Verbindungen nach außen gibt es nur zu Dropbox und, wenn du die Mail-Erinnerung einrichtest, zu deinem eigenen Google-Skript. Das bekommt nur Name, Preis und Frist der angehakten Posten, unverschlüsselt.
 - Unverschlüsselt sind nur Dateien, die du selbst als Excel oder für Abostapel speicherst.
 - Ohne Passwort, Ersatzschlüssel und Passkey sind die Daten verloren.
 

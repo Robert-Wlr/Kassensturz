@@ -3,6 +3,7 @@
 /* ---------- Oberfläche ---------- */
 const UI = (() => {
   let allNotes = false, demo = false, view = 'bon', arg = '', ym = thisMonth(), year = '', F = null, I = null, off = new Set(), whatIf = false, gate = '', note = '', idle = 0, hiddenAt = 0, pendingCode = '';
+  const PARENT = { monat: 'jahr', kategorien: 'mehr', mail: 'mehr' };
   const wide = () => matchMedia('(min-width: 900px)').matches;
   const opt = (list, value) => list.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(value) ? ' selected' : ''}>${esc(t)}</option>`).join('');
   const EYE = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 12s3.500-6.500 10-6.500S22 12 22 12s-3.500 6.500-10 6.500S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle>';
@@ -27,7 +28,7 @@ const UI = (() => {
   /* ---------- Speichern ---------- */
   const commit = async () => {
     if (demo) return true;
-    try { await Vault.save(DB); Cloud.changed(); return true; } catch (e) { toast(e.message === 'voll' ? 'Der Speicher auf diesem Gerät ist voll.' : 'Speichern hat nicht geklappt.'); return false; }
+    try { await Vault.save(DB); Cloud.changed(); Remind.changed(); return true; } catch (e) { toast(e.message === 'voll' ? 'Der Speicher auf diesem Gerät ist voll.' : 'Speichern hat nicht geklappt.'); return false; }
   };
 
   /* ---------- Start und Sperre ---------- */
@@ -52,7 +53,7 @@ const UI = (() => {
     toast('');
     DB = cleanDb(data); demo = false; gate = ''; note = ''; view = 'bon'; ym = thisMonth(); year = '';
     history.replaceState(null, '');
-    draw(); touch(); Cloud.sync();
+    draw(); touch(); Cloud.sync(); Remind.changed();
   };
   const lock = () => {
     if (demo) return;
@@ -96,7 +97,7 @@ const UI = (() => {
     const t = totals(ym, whatIf ? off : undefined), real = totals(ym), notes = whatIf ? [] : watch(), done = DB.items.filter(isOver);
     const rate = t.in > 0 ? Math.round(t.save / t.in * 100) : 0, text = num(t.rest);
     $('left').innerHTML = `
-      ${(allNotes ? notes : notes.slice(0, 1)).map((n) => `<div class="slip"><p><strong>${esc(n.title)}</strong><br>${amt(n.text)}</p><div>${n.kind === 'use' ? `<button type="button" data-act="used" data-arg="${n.id}">Ja, behalten</button><button type="button" data-act="edit" data-arg="${n.id}">Nein, weg damit</button>` : n.kind === 'rise' ? `<button type="button" data-act="seen" data-arg="${n.id}">Verstanden</button><button type="button" data-act="edit" data-arg="${n.id}">Ansehen</button>` : `<button type="button" data-act="edit" data-arg="${n.id}">Ansehen</button>${n.kind === 'end' ? `<button type="button" data-act="ics" data-arg="${n.id}">In den Kalender</button>` : ''}`}</div></div>`).join('')}${notes.length > 1 ? `<button type="button" class="more-notes" data-act="notes">${allNotes ? 'Hinweise einklappen' : notes.length === 2 ? 'Noch 1 Hinweis zeigen' : 'Noch ' + (notes.length - 1) + ' Hinweise zeigen'}</button>` : ''}
+      ${(allNotes ? notes : notes.slice(0, 1)).map((n) => `<div class="slip"><p><strong>${esc(n.title)}</strong><br>${amt(n.text)}</p><div>${n.kind === 'use' ? `<button type="button" data-act="used" data-arg="${n.id}">Ja, behalten</button><button type="button" data-act="edit" data-arg="${n.id}">Nein, weg damit</button>` : n.kind === 'rise' ? `<button type="button" data-act="seen" data-arg="${n.id}">Verstanden</button><button type="button" data-act="edit" data-arg="${n.id}">Ansehen</button>` : `<button type="button" data-act="edit" data-arg="${n.id}">Ansehen</button>${n.kind === 'end' ? `<a href="${esc(Remind.googleLink(DB.items.find((x) => x.id === n.id)))}" target="_blank" rel="noopener">Google Kalender</a>` : ''}`}</div></div>`).join('')}${notes.length > 1 ? `<button type="button" class="more-notes" data-act="notes">${allNotes ? 'Hinweise einklappen' : notes.length === 2 ? 'Noch 1 Hinweis zeigen' : 'Noch ' + (notes.length - 1) + ' Hinweise zeigen'}</button>` : ''}
       <div class="paper"><div class="sheet">
         <div class="month"><button type="button" class="step" data-act="month" data-arg="-1" aria-label="Monat zurück">${BACK}</button><button type="button" class="month-name" data-act="month" data-arg="0">${esc(monthName(ym))}</button><button type="button" class="step flip" data-act="month" data-arg="1" aria-label="Monat vor">${BACK}</button></div>
         ${whatIf ? '<p class="hint center">Tippe Posten an, um sie wegzudenken. Gespeichert wird nichts.</p>' : ''}
@@ -112,8 +113,8 @@ const UI = (() => {
   };
 
   /* ---------- Formular ---------- */
-  const blank = (type) => ({ id: '', type, name: '', amount: '', cents: 1, every: 1, unit: 'm', spread: false, next: '', until: '', cat: '', counted: true, deduct: true, members: 1, own: '', names: [], cancelled: false, end: '', notice: '', noticeUnit: 'm', renew: 1, lead: 14, trial: '', goal: '', saved: '', history: [], checked: today(), key: '', look: null, open: '' });
-  const toForm = (x) => ({ ...x, names: [...x.names], amount: plain(x.cents), own: x.own === null ? '' : plain(x.own), notice: x.notice ? String(x.notice) : '', goal: x.goal ? plain(x.goal) : '', saved: x.saved ? plain(x.saved) : '', next: nextDate(x), shown: nextDate(x), open: '' });
+  const blank = (type) => ({ id: '', type, name: '', amount: '', cents: 1, every: 1, unit: 'm', spread: false, next: '', until: '', cat: '', counted: true, deduct: true, members: 1, own: '', names: [], cancelled: false, end: '', notice: '', noticeUnit: 'm', renew: 1, lead: 14, mail: false, newCat: '', trial: '', goal: '', saved: '', history: [], checked: today(), key: '', look: null, open: '' });
+  const toForm = (x) => ({ ...x, names: [...x.names], amount: plain(x.cents), own: x.own === null ? '' : plain(x.own), notice: x.notice ? String(x.notice) : '', goal: x.goal ? plain(x.goal) : '', saved: x.saved ? plain(x.saved) : '', next: nextDate(x), shown: nextDate(x), newCat: '', open: '' });
   const fromForm = (f) => ({ ...f, name: f.name.trim() || '…', cents: parseCents(f.amount) || 1, every: Number(f.every) || 1, own: f.own.trim() === '' ? null : parseCents(f.own), notice: Number(f.notice) || 0, goal: parseCents(f.goal) || 0, saved: parseCents(f.saved) || 0 });
   const stateOf = (f) => JSON.stringify({ ...f, open: '' });
   let before = '';
@@ -127,6 +128,8 @@ const UI = (() => {
     return bits.join(', ');
   };
   const contractText = () => { const x = cleanItem(fromForm(F)), c = x && contractOf(x); return !c ? '' : c.deadline ? 'Kündigen bis ' + longDate(c.deadline) + ' (' + inDays(c.deadline) + ')' : c.ends ? 'Endet am ' + longDate(c.ends) : 'Mindestlaufzeit vorbei, monatlich kündbar'; };
+  const remindBox = () => `<div id="remind"${contractText().startsWith('Kündigen bis') ? '' : ' hidden'}><div class="stack"><button type="button" class="outline" data-act="gcal">In Google Kalender eintragen</button></div><button type="button" class="text" data-act="ics">Andere Kalender-App</button>
+      <label class="check"><input type="checkbox" data-f="mail" id="f-mail"${F.mail ? ' checked' : ''}><span>Auch per Mail erinnern</span></label><p class="hint">${demo || !Remind.on() ? 'Dafür brauchst du einmalig die Mail-Erinnerung aus den Einstellungen.' : 'Geht an ' + esc(DB.mail.to) + '.'}</p></div>`;
   const head = (title) => `<div class="panel-head"><button type="button" class="icon ink" data-act="back" aria-label="Zurück">${BACK}</button><h2>${esc(title)}</h2></div>`;
   const drawForm = () => {
     const f = F, custom = !RHYTHMS.some(([k]) => k === f.every + f.unit) || f.custom, money = f.type === 'fix' || f.type === 'abo';
@@ -141,10 +144,11 @@ const UI = (() => {
       ${custom ? `<div class="pair">${field('Alle', input('every', 'inputmode="numeric" maxlength="2"'))}${field('Einheit', `<select data-f="unit" id="f-unit">${opt([['w', 'Wochen'], ['m', 'Monate']], f.unit)}</select>`)}</div>` : ''}
       ${f.every + f.unit !== '1m' || custom ? `${field('Nächste Zahlung', input('next', 'type="date"'))}<label class="check"><input type="checkbox" data-f="spread" id="f-spread"${f.spread ? ' checked' : ''}><span>Gleichmäßig auf alle Monate verteilen</span></label><p class="hint">Sonst steht der volle Betrag in dem Monat, in dem er abgebucht wird.</p>` : ''}
       <p class="calc" id="calc">${amt(hintText())}</p>
-      ${field('Kategorie', `<select data-f="cat" id="f-cat">${opt([['', 'keine Angabe'], ...CATS[f.type].map((c) => [c, c])], f.cat)}</select>`)}
+      ${field('Kategorie', `<select data-f="cat" id="f-cat" data-re>${opt([['', 'keine Angabe'], ...DB.cats[f.type].map((c) => [c, c]), ['+', 'neue Kategorie …']], f.cat)}</select>`)}
+      ${f.cat === '+' ? field('Name der neuen Kategorie', input('newCat', 'maxlength="40"')) : ''}
       ${f.type === 'save' ? `${check('deduct', 'Vom freien Geld abziehen')}<p class="hint">An: Das Geld ist weg vom Konto und mindert, was bleibt. Aus: Es steht nur zur Info auf dem Bon.</p>${card('goal', 'Sparziel', f.goal ? 'Ziel ' + f.goal : '', `<div class="pair">${field('Zielbetrag', input('goal', 'inputmode="decimal" maxlength="14"'))}${field('Schon gespart', input('saved', 'inputmode="decimal" maxlength="14"'))}</div><p class="hint" id="goal-text">${amt(goalText(cleanItem(fromForm(f)) || {}))}</p>`)}` : ''}
       ${money ? card('share', 'Geteilt mit', f.members < 2 ? 'niemandem' : f.members - 1 === 1 ? '1 Person' : f.members - 1 + ' Personen', `<div class="stepper"><span>Personen mit dir</span><button type="button" data-act="members" data-arg="-1" aria-label="Eine Person weniger"${f.members < 2 ? ' disabled' : ''}>−</button><output>${f.members}</output><button type="button" data-act="members" data-arg="1" aria-label="Eine Person mehr"${f.members >= MAX_MEMBERS ? ' disabled' : ''}>+</button></div>${f.members > 1 ? field('Mein Anteil in Euro', input('own', 'inputmode="decimal" maxlength="12"'), 'Leer lassen, wenn alle gleich viel zahlen.') + Array.from({ length: f.members - 1 }, (_, i) => field('Name ' + (i + 1) + ' (freiwillig)', `<input data-name="${i}" maxlength="40" value="${esc(f.names[i] || '')}">`)).join('') : ''}`) : ''}
-      ${money ? card('contract', 'Vertrag und Kündigung', f.cancelled ? 'gekündigt' : f.end ? german(f.end) : '', `${check('cancelled', 'Schon gekündigt')}${field(f.cancelled ? 'Läuft aus am' : 'Vertragsende', input('end', 'type="date"'))}${f.cancelled ? '' : `<div class="pair">${field('Kündigungsfrist', input('notice', 'inputmode="numeric" maxlength="3" placeholder="0"'))}${field('Einheit', `<select data-f="noticeUnit" id="f-noticeUnit">${opt([['m', 'Monate'], ['w', 'Wochen'], ['d', 'Tage']], f.noticeUnit)}</select>`)}</div>${field('Danach', `<select data-f="renew" id="f-renew">${opt([[1, 'läuft weiter, monatlich kündbar'], [3, 'verlängert sich um 3 Monate'], [6, 'verlängert sich um 6 Monate'], [12, 'verlängert sich um 12 Monate'], [24, 'verlängert sich um 24 Monate'], [0, 'endet von selbst'], ...([0, 1, 3, 6, 12, 24].includes(f.renew) ? [] : [[f.renew, 'verlängert sich um ' + f.renew + ' Monate']])], f.renew)}</select>`)}${field('Erinnern', `<select data-f="lead" id="f-lead">${opt([[7, '1 Woche vorher'], [14, '2 Wochen vorher'], [30, '1 Monat vorher'], [90, '3 Monate vorher'], ...([7, 14, 30, 90].includes(f.lead) ? [] : [[f.lead, f.lead + ' Tage vorher']])], f.lead)}</select>`)}<p class="strong" id="contract-text">${esc(contractText())}</p>${f.type === 'abo' ? field('Probezeit endet am', input('trial', 'type="date"')) : ''}`}`) : ''}
+      ${money ? card('contract', 'Vertrag und Kündigung', f.cancelled ? 'gekündigt' : f.end ? german(f.end) : '', `${check('cancelled', 'Schon gekündigt')}${field(f.cancelled ? 'Läuft aus am' : 'Vertragsende', input('end', 'type="date"'))}${f.cancelled ? '' : `<div class="pair">${field('Kündigungsfrist', input('notice', 'inputmode="numeric" maxlength="3" placeholder="0"'))}${field('Einheit', `<select data-f="noticeUnit" id="f-noticeUnit">${opt([['m', 'Monate'], ['w', 'Wochen'], ['d', 'Tage']], f.noticeUnit)}</select>`)}</div>${field('Danach', `<select data-f="renew" id="f-renew">${opt([[1, 'läuft weiter, monatlich kündbar'], [3, 'verlängert sich um 3 Monate'], [6, 'verlängert sich um 6 Monate'], [12, 'verlängert sich um 12 Monate'], [24, 'verlängert sich um 24 Monate'], [0, 'endet von selbst'], ...([0, 1, 3, 6, 12, 24].includes(f.renew) ? [] : [[f.renew, 'verlängert sich um ' + f.renew + ' Monate']])], f.renew)}</select>`)}${field('Erinnern', `<select data-f="lead" id="f-lead">${opt([[7, '1 Woche vorher'], [14, '2 Wochen vorher'], [30, '1 Monat vorher'], [90, '3 Monate vorher'], ...([7, 14, 30, 90].includes(f.lead) ? [] : [[f.lead, f.lead + ' Tage vorher']])], f.lead)}</select>`)}<p class="strong" id="contract-text">${esc(contractText())}</p>${remindBox()}${f.type === 'abo' ? field('Probezeit endet am', input('trial', 'type="date"')) : ''}`}`) : ''}
       ${card('more', 'Weitere Angaben', !f.counted ? 'zählt nicht mit' : f.until ? 'bis ' + german(f.until) : '', `${check('counted', 'Auf dem Bon mitrechnen')}${field('Letztes Mal am', input('until', 'type="date"'), 'Für Raten oder Befristetes. Danach verschwindet der Posten von selbst aus der Rechnung.')}`)}
       ${f.history.length ? `<p class="hint">Früher: ${f.history.map((h) => amt(num(h.cents)) + ' bis ' + german(h.date)).join(', ')}</p>` : ''}
       <p id="form-error" class="error" role="alert" hidden></p>
@@ -165,6 +169,7 @@ const UI = (() => {
     if (f.members > 1 && f.own.trim() && !(parseCents(f.own) <= c)) return fail('Dein Anteil muss ein Betrag bis zum Vollpreis sein.', 'f-own', 'share');
     if (f.notice.trim() && !/^\d+$/.test(f.notice.trim())) return fail('Gib die Kündigungsfrist als ganze Zahl ein.', 'f-notice', 'contract');
     if ((f.goal.trim() && isNaN(parseCents(f.goal))) || (f.saved.trim() && isNaN(parseCents(f.saved)))) return fail('Gib beim Sparziel gültige Beträge ein.', 'f-goal', 'goal');
+    if (f.cat === '+') { if (!catName(f.newCat)) return fail('Gib der neuen Kategorie einen Namen.', 'f-newCat'); f.cat = addCat(f.type, f.newCat); }
     const old = DB.items.find((x) => x.id === f.id), x = cleanItem({ ...fromForm(f), id: f.id || newId(), next: old && f.next === f.shown ? old.next : f.next, members: f.type === 'in' || f.type === 'save' ? 1 : f.members });
     if (old && old.cents !== x.cents && old.every === x.every && old.unit === x.unit) x.history = [...old.history, { date: today(), cents: old.cents }];
     DB.items = old ? DB.items.map((y) => y.id === x.id ? x : y) : [...DB.items, x];
@@ -239,7 +244,7 @@ const UI = (() => {
       if (old && !old.key) old.key = s.key;
       if (s.pick !== 'yes') return;
       if (old) { old.history = [...old.history, { date: s.rise ? s.rise.date : s.last, cents: old.cents }]; old.cents = s.cents; return; }
-      const x = cleanItem({ type: s.type, name: s.name, cents: s.cents, every: s.every, unit: s.unit, next: s.next, cat: s.cat, key: s.key, history: s.rise ? [s.rise] : [] });
+      const x = cleanItem({ type: s.type, name: s.name, cents: s.cents, every: s.every, unit: s.unit, next: s.next, cat: knownCat(s.type, s.cat), key: s.key, history: s.rise ? [s.rise] : [] });
       if (x) { DB.items.push(x); DB.rules[s.key] = { type: s.type, name: x.name }; }
     });
     I.pickMonths.forEach((k) => { DB.months[k] = I.months[k]; });
@@ -298,6 +303,8 @@ const UI = (() => {
         <details class="card"><summary><span>Passwort ändern</span></summary><div class="card-body"><form data-form="password">${pw('pw0', 'Bisheriges Passwort', 'current-password')}${pw('pw1', 'Neues Passwort', 'new-password')}${pw('pw2', 'Noch einmal', 'new-password')}<p id="gate-note" class="error" role="alert" hidden></p><button class="primary">Passwort ändern</button></form></div></details>
         <button type="button" class="text" data-act="codeNew">Neuen Ersatzschlüssel erzeugen</button>`)}
       ${block('Sicherung', '<p class="hint">Eine verschlüsselte Datei. Zum Öffnen brauchst du dein Passwort.</p><div class="pair"><button type="button" class="outline" data-act="vaultSave">Speichern</button><button type="button" class="outline" data-act="pick" data-arg="vault">Öffnen</button></div>')}`}
+      ${block('Kategorien', '<button type="button" class="outline" data-act="go" data-arg="kategorien">Kategorien verwalten</button>')}
+      ${block('Erinnerung per Mail', `<p class="hint">${Remind.on() && !demo ? 'Aktiv für ' + esc(DB.mail.to) + '.' + (Remind.error() ? ' <span class="error">Zuletzt nicht übertragen: ' + esc(Remind.error()) + '</span>' : '') : 'Schickt dir vor Kündigungsfristen eine Mail, auch wenn die App zu ist.'}</p><button type="button" class="outline" data-act="mailOpen">${Remind.on() && !demo ? 'Ansehen und ändern' : 'Einrichten'}</button>`)}
       ${block('Abostapel', '<p class="hint">Liest das Backup oder die Excel-Datei von Abostapel. Zurück gehen nur Abos, nie Einkünfte oder Ansparungen. Diese Datei ist nicht verschlüsselt.</p><div class="pair"><button type="button" class="outline" data-act="pick" data-arg="data">Abos holen</button><button type="button" class="outline" data-act="toAbo">Abos geben</button></div>')}
       ${block('Excel', '<p class="hint">Unverschlüsselt, gut zum Weiterrechnen am Rechner.</p><div class="pair"><button type="button" class="outline" data-act="excelItems">Posten</button><button type="button" class="outline" data-act="excelMonths">Rückblick</button></div><button type="button" class="text" data-act="pick" data-arg="data">Posten aus Excel laden</button>')}
       ${rules.length ? block('Gelernt', `<p class="hint">So behandelt die App Überweisungen beim nächsten Einlesen.</p>${rules.map(([k, r]) => `<p class="line"><span>${esc(r.name)}<br><small>${r.type === 'save' ? 'Ansparung' : 'keine Ansparung'}</small></span><button type="button" class="text" data-act="forget" data-arg="${esc(k)}">Vergessen</button></p>`).join('')}`) : ''}
@@ -307,10 +314,28 @@ const UI = (() => {
     </div></div>`;
   };
 
+  const drawCats = () => `<div class="paper"><div class="sheet">${head('Kategorien')}<p class="hint">Zum Umbenennen einfach in den Namen tippen. Deine Posten ziehen mit.</p>${Object.entries(TYPES).map(([t, d]) => `<h3 class="band ${t} cat-head">${d.name}</h3>${DB.cats[t].map((c, i) => { const n = DB.items.filter((x) => x.type === t && x.cat === c).length; return `<div class="cat"><input data-cat="${t}|${i}" id="cat-${t}-${i}" value="${esc(c)}" maxlength="40" aria-label="Kategorie umbenennen"><small>${n ? n + ' ×' : ''}</small><button type="button" class="icon ink" data-act="catDrop" data-arg="${t}|${i}" aria-label="${esc(c)} löschen">✕</button></div>`; }).join('') || '<p class="hint">Keine Kategorien.</p>'}<form data-form="cat" data-type="${t}" class="cat-new"><input id="new-${t}" maxlength="40" placeholder="Neue Kategorie" aria-label="Neue Kategorie für ${d.name}"><button class="outline">Hinzufügen</button></form>`).join('')}</div></div>`;
+  const drawMail = () => {
+    if (demo || !DB.mail) return `<div class="paper"><div class="sheet">${head('Erinnerung per Mail')}<p>In der Demo werden keine Mails verschickt. Das steht bereit, sobald du deinen eigenen Kassensturz anlegst.</p></div></div>`;
+    const n = Remind.list().length, m = DB.mail;
+    return `<div class="paper"><div class="sheet">${head('Erinnerung per Mail')}
+      <p>Ein kleines Skript in deinem eigenen Google-Konto schickt dir morgens eine Mail, wenn eine Kündigungsfrist näher rückt.</p>
+      <p class="hint">Es bekommt nur Name, Preis und Frist der Posten, bei denen du „Auch per Mail erinnern“ anhakst. Diese Angaben liegen dann unverschlüsselt in deinem Google-Konto und in der Mail.</p>
+      ${Remind.on() ? `<p class="strong">Aktiv, ${n === 1 ? '1 Mail' : n + ' Mails'} geplant.</p>` : ''}
+      <details class="card"${Remind.on() ? '' : ' open'}><summary><span>Einmal einrichten</span><span class="info">am besten am Rechner</span></summary><div class="card-body"><ol class="steps">
+        <li><button type="button" class="outline" data-act="mailScript">Skript kopieren</button><textarea id="script" readonly rows="5" aria-label="Skript" hidden>${esc(Remind.script(m.key))}</textarea></li>
+        <li><a href="https://script.new" target="_blank" rel="noopener">Neues Google-Skript öffnen</a>, den vorhandenen Text ersetzen und speichern.</li>
+        <li>Oben „einrichten“ auswählen, auf „Ausführen“ tippen und den Zugriff erlauben. Bei der Warnung auf „Erweitert“ und dann „öffnen“: Es ist dein eigenes Skript.</li>
+        <li>„Bereitstellen“ → „Neue Bereitstellung“ → Typ „Web-App“. Ausführen als „Ich“, Zugriff „Jeder“.</li>
+        <li>Die Web-App-URL kopieren und unten einfügen. Gib sie nicht weiter.</li></ol></div></details>
+      <form data-form="mail" novalidate>${field('Deine Mailadresse', `<input id="mail-to" type="email" autocomplete="email" maxlength="120" value="${esc(m.to)}">`)}${field('Web-App-URL', `<input id="mail-url" type="url" autocomplete="off" maxlength="300" placeholder="https://script.google.com/…/exec" value="${esc(m.url)}">`)}<p id="gate-note" class="error" role="alert" hidden></p><div class="stack"><button class="primary">Speichern und Testmail senden</button></div></form>
+      ${Remind.on() ? '<button type="button" class="text danger" data-act="mailOff">Mail-Erinnerung ausschalten</button>' : ''}</div></div>`;
+  };
+
   /* ---------- Zeichnen und Wechseln ---------- */
   const drawPanel = () => {
     const el = $('right'), focus = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : '', show = view === 'bon' ? (wide() ? 'jahr' : '') : view;
-    el.innerHTML = show === 'posten' && F ? drawForm() : show === 'import' ? drawImport() : show === 'monat' ? drawMonth() : show === 'mehr' ? drawMore() : show === 'jahr' ? drawYear() : '';
+    el.innerHTML = show === 'posten' && F ? drawForm() : show === 'import' ? drawImport() : show === 'monat' ? drawMonth() : show === 'mehr' ? drawMore() : show === 'kategorien' ? drawCats() : show === 'mail' ? drawMail() : show === 'jahr' ? drawYear() : '';
     if (focus && $(focus)) $(focus).focus({ preventScroll: true });
   };
   const draw = (top = false) => {
@@ -331,7 +356,7 @@ const UI = (() => {
     if (I && I.ok) return ask('Einlesen abbrechen?', 'Noch ist nichts übernommen.', [{ label: 'Abbrechen und verwerfen', run: () => { I = null; next(); } }], 'Weiter prüfen');
     next();
   };
-  window.addEventListener('popstate', () => { if (!$('app').hidden && view !== 'bon') { if (busy()) { history.pushState({ view }, ''); guard(view === 'monat' ? () => go('jahr') : leave); } else if (view === 'monat') { view = 'jahr'; draw(true); history.pushState({ view }, ''); } else leave(); } });
+  window.addEventListener('popstate', () => { if (!$('app').hidden && view !== 'bon') { if (busy()) { history.pushState({ view }, ''); guard(PARENT[view] ? () => go(PARENT[view]) : leave); } else if (PARENT[view]) { view = PARENT[view]; draw(true); history.pushState({ view }, ''); } else leave(); } });
 
   /* ---------- Knöpfe ---------- */
   const item = (id) => DB.items.find((x) => x.id === id);
@@ -341,7 +366,7 @@ const UI = (() => {
   const actions = {
     home: () => guard(() => { ym = thisMonth(); leave(); }),
     go: (a) => guard(() => go(a)),
-    back: () => guard(() => view === 'monat' ? go('jahr') : leave()),
+    back: () => guard(() => PARENT[view] ? go(PARENT[view]) : leave()),
     add: (a) => guard(() => { openForm(blank(a || (DB.items.some((x) => x.type === 'in') ? 'fix' : 'in'))); if (matchMedia('(pointer: fine)').matches) $('f-name').focus(); }),
     edit: (a) => guard(() => { const x = item(a); if (!x) return; const n = watch().find((w) => w.id === a); openForm({ ...toForm(x), open: n && ['end', 'use', 'trial'].includes(n.kind) ? 'contract' : '' }); before = stateOf(F); drawPanel(); }),
     discreet: () => setDiscreet(store.get('kassensturz-diskret') !== '1'),
@@ -351,12 +376,17 @@ const UI = (() => {
     toggle: (a) => { if (off.has(a)) off.delete(a); else off.add(a); drawBon(); },
     used: async (a) => { item(a).checked = today(); if (await commit()) { drawBon(); toast('Alles klar, ich frage in einem halben Jahr wieder.'); } },
     seen: async (a) => { item(a).seen = today(); if (await commit()) drawBon(); },
-    ics: (a) => {
-      const x = item(a), c = contractOf(x), compact = (iso) => iso.replace(/-/g, ''), t = (s) => s.replace(/([\\;,])/g, '\\$1'), title = x.name + ' kündigen, möglich bis ' + german(c.deadline);
-      const at = daysTo(c.deadline) > 3 ? fromDay(toDay(c.deadline) - 3) : today();
-      Exchange.offer(new Blob([['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kassensturz//DE', 'BEGIN:VEVENT', 'UID:' + newId() + '@kassensturz', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d+/g, ''), 'DTSTART;VALUE=DATE:' + compact(at), 'DTEND;VALUE=DATE:' + compact(fromDay(toDay(at) + 1)), 'SUMMARY:' + t(title), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + t(title), 'TRIGGER:PT9H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n')], { type: 'text/calendar' }), 'kuendigen.ics');
+    gcal: () => { const x = cleanItem(fromForm(F)), link = x && Remind.googleLink(x); if (link) window.open(link, '_blank', 'noopener'); },
+    ics: () => { const x = cleanItem(fromForm(F)); if (x && Remind.event(x)) Exchange.offer(Remind.icsFile(x), 'kuendigen.ics'); },
+    catDrop: (a) => {
+      const [type, i] = a.split('|'), name = DB.cats[type][Number(i)], used = DB.items.filter((x) => x.type === type && x.cat === name).length;
+      const run = async () => { DB.cats[type] = DB.cats[type].filter((c) => c !== name); DB.items.forEach((x) => { if (x.type === type && x.cat === name) x.cat = ''; }); if (await commit()) drawPanel(); };
+      if (used) ask(name + ' löschen?', (used === 1 ? '1 Posten hat' : used + ' Posten haben') + ' dann keine Kategorie mehr. Die Posten selbst bleiben.', [{ label: 'Löschen', run }]); else run();
     },
-    type: (a) => { F.type = a; if (!CATS[a].includes(F.cat)) F.cat = ''; drawPanel(); },
+    mailOpen: () => guard(async () => { if (!demo && !DB.mail) { DB.mail = { key: Remind.newKey(), to: '', url: '' }; if (!await commit()) return; } go('mail'); }),
+    mailScript: async () => { try { await navigator.clipboard.writeText(Remind.script(DB.mail.key)); toast('Skript kopiert.'); } catch { $('script').hidden = false; $('script').focus(); $('script').select(); toast('Markiert. Kopiere es bitte von Hand.'); } },
+    mailOff: () => ask('Mail-Erinnerung ausschalten?', 'Geplante Mails werden gelöscht. Das Skript in deinem Google-Konto kannst du danach dort entfernen.', [{ label: 'Ausschalten', run: async () => { try { await Remind.stop(DB.mail); } catch (e) { return toast('Noch nicht ausgeschaltet. ' + e.message); } DB.mail = { ...DB.mail, to: '', url: '' }; if (await commit()) { drawPanel(); toast('Mail-Erinnerung ist aus.'); } } }]),
+    type: (a) => { F.type = a; if (!DB.cats[a].includes(F.cat)) F.cat = ''; drawPanel(); },
     members: (a) => { F.members = Math.min(MAX_MEMBERS, Math.max(1, F.members + Number(a))); if (!F.open.includes('share')) F.open += ' share'; drawPanel(); },
     remove: () => { const id = F.id, name = F.name; ask(name + ' löschen?', 'Der Posten verschwindet vom Bon.', [{ label: 'Löschen', run: async () => { DB.items = DB.items.filter((x) => x.id !== id); if (await commit()) leave(); } }]); },
     year: (a) => { const all = years(); year = all[Math.min(all.length - 1, Math.max(0, all.indexOf(year) + Number(a)))]; drawPanel(); },
@@ -411,7 +441,7 @@ const UI = (() => {
     $('form-error').hidden = true;
     if (el.dataset.re !== undefined) { el.closest('[data-card]') && !F.open.includes(el.closest('[data-card]').dataset.card) && (F.open += ' ' + el.closest('[data-card]').dataset.card); drawPanel(); return; }
     $('calc').innerHTML = amt(hintText());
-    if ($('contract-text')) $('contract-text').textContent = contractText();
+    if ($('contract-text')) { $('contract-text').textContent = contractText(); $('remind').hidden = !contractText().startsWith('Kündigen bis'); }
     if ($('goal-text')) $('goal-text').innerHTML = amt(goalText(cleanItem(fromForm(F)) || {}));
   });
   document.addEventListener('change', async (e) => {
@@ -420,6 +450,17 @@ const UI = (() => {
     else if (I && d.save !== undefined) { const t = I.transfers.find((x) => x.key === d.save); t.on = el.checked; if (!t.on && !t.why) t.why = ''; recount(); drawPanel(); }
     else if (I && d.month) { if (el.checked) I.pickMonths.add(d.month); else I.pickMonths.delete(d.month); drawPanel(); }
     else if (I && d.stype) { const s = I.found.find((x) => x.id === d.stype); s.type = el.value; s.cat = ''; s.touched = true; s.pick = 'yes'; const t = I.transfers.find((x) => x.key === s.key); if (t && t.on !== (el.value === 'save')) { t.on = el.value === 'save'; const type = s.type; recount(); I.found.filter((x) => x.key === t.key).forEach((x) => { x.type = type; }); } drawPanel(); }
+    else if (d.cat) {
+      const [type, i] = d.cat.split('|'), old = DB.cats[type][Number(i)], name = catName(el.value);
+      if (!name || DB.cats[type].some((c) => c !== old && norm(c) === norm(name))) { el.value = old; return toast(name ? 'Diese Kategorie gibt es schon.' : 'Eine Kategorie braucht einen Namen. Zum Entfernen tippe auf ✕.'); }
+      if (name === old) return;
+      DB.cats[type][Number(i)] = name;
+      DB.items.forEach((x) => { if (x.type === type && x.cat === old) x.cat = name; });
+      // Merken, wie die Vorgabe jetzt heißt, damit Vorschläge aus der Bankdatei weiter passen
+      Object.keys(DB.catAlias).forEach((k) => { if (k.startsWith(type + '|') && DB.catAlias[k] === old) DB.catAlias[k] = name; });
+      if (CATS[type].includes(old)) DB.catAlias[type + '|' + old] = name;
+      if (await commit()) toast('Umbenannt in ' + name + '.');
+    }
     else if (d.set === 'lock') { DB.lock = Number(el.value); await commit(); touch(); }
     else if (el.id === 'file' && el.files[0]) takeFile(el.files[0]);
   });
@@ -445,7 +486,7 @@ const UI = (() => {
     } catch { list = null; }
     if (!list || !list.length) return toast('In dieser Datei finde ich keine Posten von Abostapel oder Kassensturz.');
     const r = Exchange.merge(list);
-    ask((list.length === 1 ? '1 Posten' : list.length + ' Posten') + ' laden?', [r.added && r.added + ' neu', r.updated && r.updated + ' schon da, werden aktualisiert', bad && bad + ' Zeilen nicht lesbar'].filter(Boolean).join('\n'), [{ label: 'Laden', run: async () => { DB.items = r.items; if (await commit()) { leave(); toast('Geladen.'); } } }]);
+    ask((list.length === 1 ? '1 Posten' : list.length + ' Posten') + ' laden?', [r.added && r.added + ' neu', r.updated && r.updated + ' schon da, werden aktualisiert', bad && bad + ' Zeilen nicht lesbar'].filter(Boolean).join('\n'), [{ label: 'Laden', run: async () => { DB.items = r.items; DB.items.forEach((x) => { if (x.cat) x.cat = addCat(x.type, x.cat); }); if (await commit()) { leave(); toast('Geladen.'); } } }]);
   };
   const forms = {
     create: (f) => { const p = newPassword(); if (p) return working(f, async () => { DB = cleanDb(null); const c = await Vault.create(p, DB); demo = false; gate = ''; view = 'bon'; Cloud.changed(); showCode(c); }); },
@@ -453,6 +494,24 @@ const UI = (() => {
     code: (f) => { const p = newPassword(); if (p) return working(f, async () => { let d; try { d = await Vault.openWithCode($('rec').value); } catch { return say('Der Ersatzschlüssel stimmt nicht.'); } DB = cleanDb(d); await Vault.changePassword(p, DB); Cloud.changed(); enter(DB); toast('Neues Passwort gespeichert.'); }); },
     password: (f) => { const p = newPassword(); if (p) return working(f, async () => { if (!await Vault.checkPassword($('pw0').value)) return say('Das bisherige Passwort stimmt nicht.'); await Vault.changePassword(p, DB); Cloud.changed(); drawPanel(); toast('Passwort geändert.'); }); },
     item: saveForm,
+    cat: async (f) => {
+      const type = f.dataset.type, name = catName(f.querySelector('input').value);
+      if (!name) return;
+      if (DB.cats[type].some((c) => norm(c) === norm(name))) return toast('Diese Kategorie gibt es schon.');
+      addCat(type, name);
+      if (await commit()) { drawPanel(); $('new-' + type).focus(); }
+    },
+    mail: (f) => {
+      const to = $('mail-to').value.trim(), url = $('mail-url').value.trim();
+      if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) { say('Gib eine gültige Mailadresse ein.'); return $('mail-to').focus(); }
+      if (!/^https:\/\/script\.google\.com\/(a\/)?macros\/([\w.-]+\/)?s\/[\w-]+\/exec$/.test(url)) { say('Das ist nicht die Web-App-URL. Sie beginnt mit https://script.google.com/macros/s/ und endet mit /exec.'); return $('mail-url').focus(); }
+      return working(f, async () => {
+        const setup = { ...DB.mail, to, url };
+        try { await Remind.test(setup); } catch (e) { return say(e.message); }
+        DB.mail = setup;
+        if (await commit()) { drawPanel(); toast('Testmail ist unterwegs. Schau auch im Spam nach.'); }
+      });
+    },
     month: async () => {
       const [a, b, c] = ['m-in', 'm-out', 'm-saved'].map((id) => $(id).value.trim() ? parseCents($(id).value) : 0);
       if ([a, b, c].some(isNaN) || !(a + b)) { $('form-error').textContent = 'Trag Eingang und Ausgaben als Beträge ein, z. B. 2850,00.'; $('form-error').hidden = false; return; }

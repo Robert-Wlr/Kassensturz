@@ -49,6 +49,7 @@ const amt = (text) => '<span class="amt">' + esc(text) + '</span>';
 
 /* ---------- Datenmodell ---------- */
 const TYPES = { in: { name: 'Einkünfte', one: 'Einkunft' }, fix: { name: 'Fixkosten', one: 'Fixkosten' }, abo: { name: 'Abos', one: 'Abo' }, save: { name: 'Zurückgelegt', one: 'Ansparung' } };
+// Vorgaben. Die eigene Liste steht in DB.cats und lässt sich in den Einstellungen ändern.
 const CATS = {
   in: ['Gehalt', 'Nebenjob', 'Familie und Staat', 'Kapital und Miete', 'Sonstiges'],
   fix: ['Wohnen', 'Energie', 'Versicherung', 'Mobilität', 'Internet und Telefon', 'Rate oder Kredit', 'Steuern und Gebühren', 'Spende', 'Sonstiges'],
@@ -64,16 +65,17 @@ const isMonthly = (x) => x.every === 1 && x.unit === 'm';
 const whole = (n, min, max, or) => Number.isInteger(n) && n >= min && n <= max ? n : or;
 const date = (s) => isDate(s) ? s : '';
 const MAX_MEMBERS = 12;
+const catName = (s) => typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
 const cleanItem = (x) => {
   if (!x || typeof x !== 'object' || !TYPES[x.type] || typeof x.name !== 'string' || !x.name.trim() || !Number.isInteger(x.cents) || x.cents <= 0) return null;
   const members = whole(x.members, 1, MAX_MEMBERS, 1);
   return {
     id: typeof x.id === 'string' && x.id ? x.id.slice(0, 40) : newId(), type: x.type, name: x.name.trim().slice(0, 60), cents: x.cents,
     every: whole(x.every, 1, 60, 1), unit: x.unit === 'w' ? 'w' : 'm', spread: x.spread === true, next: date(x.next), until: date(x.until),
-    cat: CATS[x.type].includes(x.cat) ? x.cat : '', counted: x.counted !== false, deduct: x.deduct !== false,
+    cat: catName(x.cat), counted: x.counted !== false, deduct: x.deduct !== false,
     members, own: members > 1 ? whole(x.own, 0, 1e9, null) : null, names: (Array.isArray(x.names) ? x.names : []).slice(0, members - 1).map((n) => String(n ?? '').trim().slice(0, 40)),
     cancelled: x.cancelled === true, end: date(x.end), notice: whole(x.notice, 0, 999, 0), noticeUnit: ['d', 'w', 'm'].includes(x.noticeUnit) ? x.noticeUnit : 'm', renew: whole(x.renew, 0, 120, 1), lead: whole(x.lead, 1, 366, 14),
-    trial: date(x.trial), checked: date(x.checked) || today(), seen: date(x.seen),
+    mail: x.mail === true, trial: date(x.trial), checked: date(x.checked) || today(), seen: date(x.seen),
     goal: whole(x.goal, 0, 1e11, 0), saved: whole(x.saved, 0, 1e11, 0),
     history: (Array.isArray(x.history) ? x.history : []).filter((h) => h && isDate(h.date) && Number.isInteger(h.cents)).slice(-20).map((h) => ({ date: h.date, cents: h.cents })),
     key: typeof x.key === 'string' ? x.key.slice(0, 80) : '',
@@ -83,7 +85,7 @@ const cleanItem = (x) => {
 };
 const cleanMonth = (m) => m && ['in', 'out', 'saved'].every((k) => Number.isInteger(m[k])) ? { in: m.in, out: m.out, saved: m.saved, n: whole(m.n, 0, 1e6, 0), partial: m.partial === true, hand: m.hand === true } : null;
 const cleanDb = (d) => {
-  const out = { v: 1, items: [], months: {}, rules: {}, ignored: [], mappings: {}, lock: 5 };
+  const out = { v: 1, items: [], months: {}, rules: {}, ignored: [], mappings: {}, lock: 5, cats: Object.fromEntries(Object.entries(CATS).map(([t, l]) => [t, [...l]])), catAlias: {}, mail: null };
   if (!d || typeof d !== 'object') return out;
   const seen = new Set();
   out.items = (Array.isArray(d.items) ? d.items : []).map(cleanItem).filter((x) => x && !seen.has(x.id) && seen.add(x.id));
@@ -91,10 +93,25 @@ const cleanDb = (d) => {
   Object.entries(d.rules || {}).forEach(([k, r]) => { if (r && (TYPES[r.type] || r.type === 'none')) out.rules[k.slice(0, 80)] = { type: r.type, name: String(r.name || k).slice(0, 60) }; });
   out.ignored = (Array.isArray(d.ignored) ? d.ignored : []).filter((k) => typeof k === 'string').slice(-500);
   Object.entries(d.mappings || {}).forEach(([k, m]) => { if (m && typeof m === 'object') out.mappings[k] = Object.fromEntries(Object.entries(m).filter(([, v]) => Number.isInteger(v))); });
+  Object.keys(TYPES).forEach((t) => {
+    if (d.cats && Array.isArray(d.cats[t])) out.cats[t] = d.cats[t].map(catName).filter((c, i, l) => c && l.findIndex((o) => norm(o) === norm(c)) === i).slice(0, 60);
+    // Was ein Posten benutzt, steht auch in der Liste
+    out.items.forEach((x) => { if (x.type === t && x.cat && !out.cats[t].includes(x.cat)) out.cats[t].push(x.cat); });
+  });
+  Object.entries(d.catAlias || {}).forEach(([k, v]) => { if (typeof v === 'string') out.catAlias[k] = catName(v); });
+  if (d.mail && /^[0-9a-f]{48}$/.test(d.mail.key)) out.mail = { key: d.mail.key, to: String(d.mail.to || '').slice(0, 120), url: String(d.mail.url || '').slice(0, 300) };
   out.lock = [1, 5, 15, 60, 0].includes(d.lock) ? d.lock : 5;
   return out;
 };
 let DB = cleanDb(null);
+// Vorschläge aus der Bankdatei nennen die Vorgaben. Umbenannte werden übersetzt, gelöschte fallen weg.
+const knownCat = (type, cat) => { const c = DB.catAlias[type + '|' + cat] || cat || ''; return DB.cats[type].includes(c) ? c : ''; };
+const addCat = (type, name) => {
+  const c = catName(name), same = DB.cats[type].find((o) => norm(o) === norm(c));
+  if (!c || same) return same || '';
+  DB.cats[type].push(c);
+  return c;
+};
 
 /* ---------- Rechnen ---------- */
 const share = (x) => x.members < 2 ? x.cents : x.own !== null ? x.own : x.cents / x.members;
