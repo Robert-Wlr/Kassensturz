@@ -13,15 +13,16 @@ const Demo = (() => {
       months[shiftMonth(thisMonth(), -(24 - i))] = { in: income, out: income - Math.round(rest * 1000), saved: saved * 1000, n: 61 + (i * 7) % 23, partial: false, hand: false };
     });
     return cleanDb({
+      people: [{ id: 'p-alex', name: 'Alex', agreed: { cents: 66000, date: ahead(-60) } }],
       items: [
         { type: 'in', name: 'Gehalt', cents: 285000, cat: 'Gehalt', key: 'muster arbeitgeber' },
-        { type: 'fix', name: 'Miete', cents: 89000, cat: 'Wohnen', key: 'hausverwaltung muster' },
-        { type: 'fix', name: 'Strom', cents: 4500, cat: 'Energie', key: 'stadtwerke beispielstadt' },
+        { type: 'fix', name: 'Miete', cents: 124000, members: 2, names: ['Alex'], cat: 'Wohnen', key: 'hausverwaltung muster' },
+        { type: 'fix', name: 'Strom', cents: 4500, members: 2, names: ['Alex'], cat: 'Energie', key: 'stadtwerke beispielstadt' },
         { type: 'fix', name: 'Kfz-Versicherung', cents: 62400, every: 12, next: day(-2, 1), cat: 'Versicherung', key: 'beispiel versicherung' },
-        { type: 'fix', name: 'Internet', cents: 3500, key: 'netz beispiel', cat: 'Internet und Telefon' },
+        { type: 'fix', name: 'Internet', cents: 3500, members: 2, names: ['Alex'], key: 'netz beispiel', cat: 'Internet und Telefon' },
         { type: 'fix', name: 'Laptop-Rate', cents: 5900, key: 'technik finanz', cat: 'Rate oder Kredit', until: day(-7, 15) },
         { type: 'abo', name: 'Fitnessstudio', cents: 2990, key: 'fitness beispiel', cat: 'Sport', end: ahead(38), notice: 1, renew: 12, lead: 14, checked: ahead(-20) },
-        { type: 'abo', name: 'Serien', cents: 1999, members: 4, names: ['Anna', 'Ben', 'Cem'], cat: 'Streaming', history: [{ date: ahead(-12), cents: 1799 }] },
+        { type: 'abo', name: 'Serien', cents: 1999, members: 4, names: ['Ben'], cat: 'Streaming', history: [{ date: ahead(-12), cents: 1799 }] },
         { type: 'abo', name: 'Musik', cents: 1099, cat: 'Streaming', checked: ahead(-200) },
         { type: 'abo', name: 'Cloudspeicher', cents: 299, cat: 'Software' },
         { type: 'save', name: 'ETF-Sparplan', cents: 25000, cat: 'ETF und Aktien', key: 'muster broker bank' },
@@ -34,7 +35,8 @@ const Demo = (() => {
     const rows = [], put = (back, d, who, kind, text, cents) => { const iso = day(back, d); if (iso <= today()) rows.push([iso, who, kind, text, cents]); };
     const shops = [['Supermarkt Muster', 'Kartenzahlung girocard', [38, 64, 27, 51, 73, 44]], ['SumUp', 'Kartenzahlung girocard', [4.500, 12.800, 9.200]], ['Tankstelle Beispiel', 'Kartenzahlung girocard', [62, 58]], ['Bargeldauszahlung', 'Auszahlung girocard', [100]]];
     for (let b = 12; b >= 1; b--) {
-      put(b, 1, 'Hausverwaltung Muster', 'Dauerauftrag', 'Miete Musterweg 1', -89000);
+      put(b, 1, 'Hausverwaltung Muster', 'Dauerauftrag', 'Miete Musterweg 1', -124000);
+      put(b, 3, 'Alex Beispiel', 'Dauerauftragsgutschr.', 'Anteil Wohnung', 66000);
       put(b, 2, 'MUSTER BROKER BANK AG', 'Dauerauftrag', 'Sparplan ETF Welt', -25000);
       put(b, 2, 'Robin Muster', 'Dauerauftrag', 'Tagesgeld Urlaub', -15000);
       put(b, 2, 'Robin Muster', 'Dauerauftrag', 'Rücklage Auto', -5000);
@@ -50,7 +52,7 @@ const Demo = (() => {
       if (b === 10) put(b, 1, 'Beispiel Versicherung AG', 'Basislastschrift', 'Kfz-Versicherung Jahresbeitrag', -62400);
       const extra = { 11: ['Möbelhaus Muster', 139000], 8: ['Autowerkstatt Beispiel', 128000], 5: ['Reisebüro Muster', 174000], 2: ['Elektromarkt Muster', 54900], 1: ['Geschenkeladen Beispiel', 112000] }[b];
       if (extra) put(b, 8, extra[0], 'Kartenzahlung girocard', '', -extra[1]);
-      put(b, 18, 'Versandhaus Muster', 'Basislastschrift', 'Bestellung ' + (b * 7919), -Math.round(18000 + ((b * 37) % 23) * 1700));
+      put(b, 18, 'Versandhaus Muster', 'Basislastschrift', 'Bestellung ' + (b * 7919), -Math.round(49000 + ((b * 37) % 23) * 1700));
       shops.forEach(([who, kind, list], s) => list.forEach((v, i) => put(b, 4 + i * 4 + s, who, kind, s === 1 ? ['Café Beispiel/Musterplatz 2', 'Bäckerei Muster/Musterweg 5', 'Eisdiele/Musterallee 1'][i] : '', -Math.round(v * (100 + ((b * 13 + i * 29 + s * 7) % 60))))));
     }
     rows.sort((a, b) => a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0);

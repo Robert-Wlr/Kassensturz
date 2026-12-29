@@ -68,12 +68,17 @@ const MAX_MEMBERS = 12;
 const catName = (s) => typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
 const cleanItem = (x) => {
   if (!x || typeof x !== 'object' || !TYPES[x.type] || typeof x.name !== 'string' || !x.name.trim() || !Number.isInteger(x.cents) || x.cents <= 0) return null;
-  const members = whole(x.members, 1, MAX_MEMBERS, 1);
+  const canShare = x.type === 'fix' || x.type === 'abo', ids = new Set(), pct = (p) => typeof p === 'number' && p >= 0 && p <= 100 ? p : null;
+  // Beteiligte: c = fester Betrag, p = Prozent, beides leer = teilt sich den Rest gleichmäßig
+  const shares = (canShare && Array.isArray(x.shares) ? x.shares : []).filter((s) => s && typeof s.id === 'string' && s.id && !ids.has(s.id) && ids.add(s.id)).slice(0, MAX_MEMBERS - 1).map((s) => ({ id: s.id.slice(0, 60), c: pct(s.p) === null ? whole(s.c, 0, 1e9, null) : null, p: pct(s.p) }));
+  const members = canShare ? Math.max(shares.length + 1, whole(x.members, 1, MAX_MEMBERS, 1)) : 1;
   return {
     id: typeof x.id === 'string' && x.id ? x.id.slice(0, 40) : newId(), type: x.type, name: x.name.trim().slice(0, 60), cents: x.cents,
     every: whole(x.every, 1, 60, 1), unit: x.unit === 'w' ? 'w' : 'm', spread: x.spread === true, next: date(x.next), until: date(x.until),
     cat: catName(x.cat), counted: x.counted !== false, deduct: x.deduct !== false,
-    members, own: members > 1 ? whole(x.own, 0, 1e9, null) : null, names: (Array.isArray(x.names) ? x.names : []).slice(0, members - 1).map((n) => String(n ?? '').trim().slice(0, 40)),
+    members, own: members > 1 && pct(x.ownPct) === null ? whole(x.own, 0, 1e9, null) : null, ownPct: members > 1 ? pct(x.ownPct) : null, shares, payer: ids.has(x.payer) ? x.payer : 'me',
+    // Namen aus Abostapel, Excel und älteren Versionen. adoptNames macht daraus Personen.
+    names: (Array.isArray(x.names) ? x.names : []).slice(0, members - 1).map((n) => String(n ?? '').trim().slice(0, 40)),
     cancelled: x.cancelled === true, end: date(x.end), notice: whole(x.notice, 0, 999, 0), noticeUnit: ['d', 'w', 'm'].includes(x.noticeUnit) ? x.noticeUnit : 'm', renew: whole(x.renew, 0, 120, 1), lead: whole(x.lead, 1, 366, 14),
     mail: x.mail === true, trial: date(x.trial), checked: date(x.checked) || today(), seen: date(x.seen),
     goal: whole(x.goal, 0, 1e11, 0), saved: whole(x.saved, 0, 1e11, 0),
@@ -84,11 +89,27 @@ const cleanItem = (x) => {
   };
 };
 const cleanMonth = (m) => m && ['in', 'out', 'saved'].every((k) => Number.isInteger(m[k])) ? { in: m.in, out: m.out, saved: m.saved, n: whole(m.n, 0, 1e6, 0), partial: m.partial === true, hand: m.hand === true } : null;
+// Namen in Personen umwandeln. Die Kennung hängt am Namen, damit zwei Geräte dieselbe Person nicht doppelt anlegen.
+const adoptNames = (items, people) => {
+  items.forEach((x) => {
+    x.names.filter(Boolean).forEach((name) => {
+      let p = people.find((q) => norm(q.name) === norm(name));
+      if (!p) { p = { id: 'p-' + norm(name).replace(/[^a-z0-9]+/g, '-'), name, exact: false, agreed: null }; if (people.some((q) => q.id === p.id)) p.id += '-' + (people.length + 1); people.push(p); }
+      if (!x.shares.some((s) => s.id === p.id) && x.shares.length < x.members - 1) x.shares.push({ id: p.id, c: null, p: null });
+    });
+    x.names = [];
+    x.shares = x.shares.filter((s) => people.some((p) => p.id === s.id));
+    if (x.payer !== 'me' && !x.shares.some((s) => s.id === x.payer)) x.payer = 'me';
+  });
+};
 const cleanDb = (d) => {
-  const out = { v: 1, items: [], months: {}, rules: {}, ignored: [], mappings: {}, lock: 5, cats: Object.fromEntries(Object.entries(CATS).map(([t, l]) => [t, [...l]])), catAlias: {}, mail: null };
+  const out = { v: 1, people: [], items: [], months: {}, rules: {}, ignored: [], mappings: {}, lock: 5, cats: Object.fromEntries(Object.entries(CATS).map(([t, l]) => [t, [...l]])), catAlias: {}, mail: null };
   if (!d || typeof d !== 'object') return out;
   const seen = new Set();
   out.items = (Array.isArray(d.items) ? d.items : []).map(cleanItem).filter((x) => x && !seen.has(x.id) && seen.add(x.id));
+  const ids = new Set();
+  out.people = (Array.isArray(d.people) ? d.people : []).filter((p) => p && typeof p.id === 'string' && p.id && catName(p.name) && !ids.has(p.id) && ids.add(p.id)).map((p) => ({ id: p.id.slice(0, 60), name: catName(p.name), exact: p.exact === true, agreed: p.agreed && Number.isInteger(p.agreed.cents) && isDate(p.agreed.date) ? { cents: p.agreed.cents, date: p.agreed.date } : null }));
+  adoptNames(out.items, out.people);
   Object.entries(d.months || {}).forEach(([k, m]) => { const c = isMonth(k) && cleanMonth(m); if (c) out.months[k] = c; });
   Object.entries(d.rules || {}).forEach(([k, r]) => { if (r && (TYPES[r.type] || r.type === 'none')) out.rules[k.slice(0, 160)] = { type: r.type, name: String(r.name || k).slice(0, 120) }; });
   out.ignored = (Array.isArray(d.ignored) ? d.ignored : []).filter((k) => typeof k === 'string').slice(-500);
@@ -124,10 +145,10 @@ const mergeDb = (base, mine, theirs) => {
   const lists = (b, m, t) => same(m, b) ? t : same(t, b) ? m : [...m.filter((x) => t.includes(x) || !b.includes(x)), ...t.filter((x) => !m.includes(x) && !b.includes(x))];
   // „checked“ und „seen“ sind nur Merker des Abowächters: der spätere gilt, daran soll nichts scheitern
   const byId = (d) => Object.fromEntries(d.items.map((x) => [x.id, x]));
-  const [b, m, t] = [base, mine, theirs].map(byId);
+  const [b, m, t] = [base, mine, theirs].map(byId), folk = (d) => Object.fromEntries(d.people.map((p) => [p.id, p]));
   Object.keys(m).forEach((id) => { if (t[id]) ['checked', 'seen'].forEach((k) => { const v = m[id][k] > t[id][k] ? m[id][k] : t[id][k]; m[id] = { ...m[id], [k]: v }; t[id] = { ...t[id], [k]: v }; if (b[id]) b[id] = { ...b[id], [k]: v }; }); });
   const out = {
-    ...mine, items: Object.values(maps(b, m, t)), months: maps(base.months, mine.months, theirs.months), rules: maps(base.rules, mine.rules, theirs.rules),
+    ...mine, people: Object.values(maps(folk(base), folk(mine), folk(theirs))), items: Object.values(maps(b, m, t)), months: maps(base.months, mine.months, theirs.months), rules: maps(base.rules, mine.rules, theirs.rules),
     mappings: maps(base.mappings, mine.mappings, theirs.mappings), catAlias: maps(base.catAlias, mine.catAlias, theirs.catAlias), ignored: lists(base.ignored, mine.ignored, theirs.ignored),
     cats: Object.fromEntries(Object.keys(TYPES).map((k) => [k, lists(base.cats[k], mine.cats[k], theirs.cats[k])])), lock: pick(base.lock, mine.lock, theirs.lock), mail: pick(base.mail, mine.mail, theirs.mail)
   };
@@ -135,21 +156,30 @@ const mergeDb = (base, mine, theirs) => {
 };
 
 /* ---------- Rechnen ---------- */
-const share = (x) => x.members < 2 ? x.cents : x.own !== null ? x.own : x.cents / x.members;
-const average = (x) => x.unit === 'w' ? share(x) * 365.25 / 7 / 12 / x.every : share(x) / x.every;
+// Wer trägt wie viel? Feste Beträge und Prozente zuerst, den Rest teilen sich alle ohne eigene Angabe.
+const splitOf = (x) => {
+  if (x.members < 2) return { me: x.cents, by: {}, open: 1, sum: x.cents };
+  const set = (c, p) => p !== null ? x.cents * p / 100 : c, mine = set(x.own, x.ownPct), others = x.shares.map((s) => set(s.c, s.p));
+  const fixed = [mine, ...others].reduce((t, v) => t + (v || 0), 0), open = [mine, ...others].filter((v) => v === null).length + x.members - 1 - x.shares.length, rest = open ? Math.max(0, x.cents - fixed) / open : 0;
+  return { me: mine === null ? rest : mine, by: Object.fromEntries(x.shares.map((s, i) => [s.id, others[i] === null ? rest : others[i]])), open, sum: fixed + rest * open };
+};
+const share = (x) => splitOf(x).me;
+const perMonth = (x) => x.unit === 'w' ? 365.25 / 7 / 12 / x.every : 1 / x.every;
+const average = (x) => share(x) * perMonth(x);
 const lastDay = (x) => x.until || (x.end && (x.cancelled || (x.type === 'abo' && x.renew === 0)) ? x.end : '');
 const isOver = (x) => { const l = lastDay(x); return !!l && l < today(); };
 // Was fällt in diesem Monat an? Ohne bekanntes Datum wird ein seltener Posten gleichmäßig verteilt.
-const inMonth = (x, ym) => {
+const inMonth = (x, ym) => { const n = timesIn(x, ym); return n && n * share(x); };
+const timesIn = (x, ym) => {
   const last = lastDay(x);
   if (last && last.slice(0, 7) < ym) return 0;
-  if (isMonthly(x)) return share(x);
-  if (x.spread || !x.next) return average(x);
-  if (x.unit === 'm') return (monthNo(ym) - monthNo(x.next.slice(0, 7))) % x.every === 0 ? share(x) : 0;
+  if (isMonthly(x)) return 1;
+  if (x.spread || !x.next) return perMonth(x);
+  if (x.unit === 'm') return (monthNo(ym) - monthNo(x.next.slice(0, 7))) % x.every === 0 ? 1 : 0;
   const step = x.every * 7, first = toDay(ym + '-01'), end = toDay(shiftMonth(ym, 1) + '-01'), a = toDay(x.next);
   let hits = 0;
   for (let d = first + (((a - first) % step) + step) % step; d < end; d += step) if (!last || d <= toDay(last)) hits++;
-  return hits * share(x);
+  return hits;
 };
 const nextDate = (x, from = today()) => {
   if (!x.next) return '';
@@ -197,6 +227,10 @@ const watch = () => {
     if (c && c.deadline && daysTo(c.deadline) <= x.lead) list.push({ id: x.id, kind: 'end', sort: c.deadline, title: x.name + ' kündigen?', text: 'Möglich bis ' + longDate(c.deadline) + ', ' + inDays(c.deadline) + '.' });
     if (rise && x.seen < rise.date && daysTo(rise.date) >= -90) list.push({ id: x.id, kind: 'rise', sort: '8', title: x.name + ' ist teurer geworden', text: num(rise.cents) + ' → ' + num(x.cents) + ', im Jahr ' + euro((x.cents - rise.cents) * (x.unit === 'w' ? 52 / x.every : 12 / x.every)) + ' mehr.' });
     if (x.until && daysTo(x.until) >= 0 && daysTo(x.until) <= 45) list.push({ id: x.id, kind: 'until', sort: x.until, title: x.name + ' läuft aus', text: 'Letztes Mal bis ' + longDate(x.until) + '. Danach sind ' + euro(average(x)) + ' im Monat mehr frei.' });
+  });
+  DB.people.forEach((p) => {
+    const n = p.exact ? 0 : People.net(p);
+    if (!p.exact && p.agreed && p.agreed.cents !== n) list.push({ id: p.id, kind: 'person', sort: '7', title: p.name + ': neue Summe', text: num(Math.abs(p.agreed.cents)) + ' → ' + euro(Math.abs(n)) + ' im Monat' + (n < 0 ? ', die du überweist.' : '.') });
   });
   // Höchstens eine „Nutzt du das noch?“-Frage auf einmal
   DB.items.filter((x) => x.type === 'abo' && x.counted && !isOver(x) && !x.cancelled && daysTo(x.checked) <= -180).sort((a, b) => a.checked < b.checked ? -1 : 1).forEach((x) => {

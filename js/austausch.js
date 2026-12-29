@@ -16,7 +16,7 @@ const Exchange = (() => {
     lists: [['A2:A1000', ['Einkünfte', 'Fixkosten', 'Abo', 'Ansparung']], ['J2:K1000', ['ja', 'nein']]],
     rows: [COLS.map(([t]) => [t, 1]), ...['in', 'fix', 'abo', 'save'].flatMap((t) => DB.items.filter((x) => x.type === t)).map((x) => {
       const day = (iso) => iso ? [toDay(iso) - ZERO, 3] : null;
-      return [[{ in: 'Einkünfte', fix: 'Fixkosten', abo: 'Abo', save: 'Ansparung' }[x.type], 0], [x.name, 0], [x.cents / 100, 2], [rhythmText(x), 0], [x.cat, 0], [x.members, 4], x.own === null ? null : [x.own / 100, 2], [x.names.filter(Boolean).join(', '), 0], day(nextDate(x)), [x.spread ? 'ja' : 'nein', 0], [x.counted && (x.type !== 'save' || x.deduct) ? 'ja' : 'nein', 0], day(x.end), [x.notice ? x.notice + ' ' + UNITS[x.noticeUnit][x.notice === 1 ? 0 : 1] : '', 0], [Math.round(average(x)) / 100, 2]];
+      return [[{ in: 'Einkünfte', fix: 'Fixkosten', abo: 'Abo', save: 'Ansparung' }[x.type], 0], [x.name, 0], [x.cents / 100, 2], [rhythmText(x), 0], [x.cat, 0], [x.members, 4], x.own === null && x.ownPct === null ? null : [Math.round(share(x)) / 100, 2], [People.names(x).join(', '), 0], day(nextDate(x)), [x.spread ? 'ja' : 'nein', 0], [x.counted && (x.type !== 'save' || x.deduct) ? 'ja' : 'nein', 0], day(x.end), [x.notice ? x.notice + ' ' + UNITS[x.noticeUnit][x.notice === 1 ? 0 : 1] : '', 0], [Math.round(average(x)) / 100, 2]];
     })]
   });
   const monthsExcel = () => Xlsx.write({
@@ -65,7 +65,7 @@ const Exchange = (() => {
     items: DB.items.filter((x) => x.type === 'abo').map((x, i) => {
       const year = !isMonthly(x), f = x.unit === 'w' ? 365.25 / 7 / x.every : 12 / x.every, look = x.look || {};
       // Abostapel kennt nur monatlich und jährlich. Andere Rhythmen werden aufs Jahr umgerechnet.
-      return { id: x.id, name: x.name, cents: Math.max(1, Math.round(year ? x.cents * f : x.cents)), yearly: year, counted: x.counted, members: x.members, own: x.own === null ? null : Math.round(year ? x.own * f : x.own), names: x.names, due: nextDate(x), cancelled: x.cancelled, start: look.start || '', term: look.term || 0, end: x.end, notice: x.notice, unit: x.noticeUnit, renew: x.renew, lead: x.lead, web: look.web || '', custom: look.custom || ['#5B3FD6', '#F26B1D', '#0B7A5B', '#F7A8C9', '#8A1C4A', '#A9B8D0'][i % 6], ownColor: look.ownColor === true, useBrand: look.useBrand !== false, brand: look.brand || null, image: look.image || '' };
+      return { id: x.id, name: x.name, cents: Math.max(1, Math.round(year ? x.cents * f : x.cents)), yearly: year, counted: x.counted, members: x.members, own: x.members < 2 || (x.own === null && x.ownPct === null && x.shares.every((s) => s.c === null && s.p === null)) ? null : Math.round(share(x) * (year ? f : 1)), names: People.names(x), due: nextDate(x), cancelled: x.cancelled, start: look.start || '', term: look.term || 0, end: x.end, notice: x.notice, unit: x.noticeUnit, renew: x.renew, lead: x.lead, web: look.web || '', custom: look.custom || ['#5B3FD6', '#F26B1D', '#0B7A5B', '#F7A8C9', '#8A1C4A', '#A9B8D0'][i % 6], ownColor: look.ownColor === true, useBrand: look.useBrand !== false, brand: look.brand || null, image: look.image || '' };
     })
   });
   const fromAbostapel = (raw) => raw && ['abostapel', 'meine-abos'].includes(raw.app) && Array.isArray(raw.items) ? raw.items.map((x) => {
@@ -82,7 +82,9 @@ const Exchange = (() => {
       const i = items.findIndex((y) => y.type === x.type && (y.id === x.id || norm(y.name) === norm(x.name)));
       if (i < 0) { items.push(items.some((y) => y.id === x.id) ? { ...x, id: newId() } : x); added++; return; }
       const old = items[i], history = old.cents !== x.cents && old.every === x.every && old.unit === x.unit ? [...old.history, { date: today(), cents: old.cents }] : old.history;
-      items[i] = cleanItem({ ...old, ...x, id: old.id, history, key: old.key, sig: old.sig, ref: old.ref, checked: old.checked, seen: old.seen, trial: old.trial, until: old.until, cat: x.cat || old.cat, spread: old.spread, look: { ...old.look, ...x.look } });
+      // Wer sich hier wie beteiligt, weiß nur Kassensturz
+      const kept = old.shares.length ? { shares: old.shares, payer: old.payer, members: Math.max(old.shares.length + 1, x.members), own: old.own, ownPct: old.ownPct, names: x.members > old.shares.length + 1 ? x.names : [] } : {};
+      items[i] = cleanItem({ ...old, ...x, ...kept, id: old.id, history, key: old.key, sig: old.sig, ref: old.ref, checked: old.checked, seen: old.seen, trial: old.trial, until: old.until, cat: x.cat || old.cat, spread: old.spread, look: { ...old.look, ...x.look } });
       updated++;
     });
     return { items, added, updated };

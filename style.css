@@ -1,7 +1,7 @@
 @font-face { font-family: 'JetBrains Mono'; src: url(fonts/jetbrains-mono.woff2) format('woff2'); font-weight: 100 800; font-display: swap; }
 :root {
   --ground: #2438E8; --on-ground: #ffffff; --paper: #ffffff; --ink: #11131F; --soft: #565B75; --hair: #A9AFC9; --field: #ffffff; --tint: #EEF0FB;
-  --in: #B8F5C8; --fix: #FFD0BF; --abo: #FFE65C; --save: #C9D0FF; --on-band: #11131F; --red: #C4201A; --bar: #2438E8; --neg: #FF6A3D; --pop: #FFE65C;
+  --people: #FFC9E3; --in: #B8F5C8; --fix: #FFD0BF; --abo: #FFE65C; --save: #C9D0FF; --on-band: #11131F; --red: #C4201A; --bar: #2438E8; --neg: #FF6A3D; --pop: #FFE65C;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -49,7 +49,7 @@ small { font-size: 12px; color: var(--soft); }
 .step { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
 .flip svg { transform: scaleX(-1); }
 .band { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 34px; padding: 4px 8px; font-size: 15px; font-weight: 800; color: var(--on-band); }
-.band.in { background: var(--in); } .band.fix { background: var(--fix); } .band.abo { background: var(--abo); } .band.save { background: var(--save); }
+.band.in { background: var(--in); } .band.fix { background: var(--fix); } .band.abo { background: var(--abo); } .band.save { background: var(--save); } .band.people { background: var(--people); }
 .band-add { min-height: 40px; margin: -4px 0; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 ul { padding-top: 4px; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 4px 8px; text-align: left; }
@@ -211,3 +211,14 @@ dialog h2 { font-size: 18px; font-weight: 800; line-height: 1.3; }
 .proof p span:last-child { grid-column: 1 / -1; color: var(--soft); }
 .gate-sub { font-size: 16px; font-weight: 800; }
 .gate .sheet > .gate-sub + .hint { margin-top: 4px; }
+
+/* Gemeinsame Kosten */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.chip { min-height: 44px; padding: 0 16px; border: 2px solid var(--hair); font-weight: 700; }
+.chip[aria-pressed="true"] { background: var(--people); border-color: var(--people); color: var(--on-band); font-weight: 800; }
+.people .row { min-height: 56px; border-bottom: 1px dashed var(--hair); }
+.people small { display: block; }
+.assign { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px dashed var(--hair); }
+.assign .check { flex: 1; min-width: 0; min-height: 54px; }
+.total > span { min-width: 0; }
+.chips + .cat-new + .stepper { margin-top: 12px; }

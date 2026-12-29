@@ -27,7 +27,7 @@ a { color: inherit; text-underline-offset: 4px; }
 section { position: relative; padding: 88px 0; }
 /* Abrisskante: jede Farbe endet gezackt über der nächsten */
 section::before { content: ''; position: absolute; left: 0; right: 0; top: -12px; height: 12px; background: linear-gradient(45deg, var(--c) 50%, transparent 50%) 0 0 / 16px 12px, linear-gradient(-45deg, var(--c) 50%, transparent 50%) 0 0 / 16px 12px; }
-.paper { --c: #fff; background: var(--c); } .yellow { --c: var(--pop); background: var(--c); } .mint { --c: var(--mint); background: var(--c); }
+.paper { --c: #fff; background: var(--c); } .yellow { --c: var(--pop); background: var(--c); } .mint { --c: var(--mint); background: var(--c); } .pink { --c: #FFC9E3; background: var(--c); }
 .dark { --c: var(--ink); background: var(--c); color: #fff; }
 .end { --c: var(--blue); background: var(--c); }
 .more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); margin-top: 36px; column-gap: 48px; }

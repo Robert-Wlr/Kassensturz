@@ -3,7 +3,7 @@
 /* ---------- Oberfläche ---------- */
 const UI = (() => {
   let allNotes = false, demo = false, view = 'bon', arg = '', ym = thisMonth(), year = '', F = null, I = null, off = new Set(), whatIf = false, gate = '', note = '', idle = 0, hiddenAt = 0, pendingCode = '';
-  const PARENT = { monat: 'jahr', kategorien: 'mehr', mail: 'mehr' };
+  const PARENT = { person: 'personen', monat: 'jahr', kategorien: 'mehr', mail: 'mehr' };
   const wide = () => matchMedia('(min-width: 900px)').matches;
   const opt = (list, value) => list.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(value) ? ' selected' : ''}>${esc(t)}</option>`).join('');
   const EYE = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 12s3.500-6.500 10-6.500S22 12 22 12s-3.500 6.500-10 6.500S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle>';
@@ -78,7 +78,7 @@ const UI = (() => {
   /* ---------- Bon ---------- */
   const rowName = (x) => {
     const extra = [];
-    if (x.members > 1) extra.push('1/' + x.members);
+    if (x.members > 1) extra.push(x.shares.length && x.shares.length === x.members - 1 ? 'mit ' + People.names(x).join(', ') : '1/' + x.members);
     if (!isMonthly(x)) extra.push(x.spread || !x.next ? 'anteilig' : rhythmText(x));
     if (x.type === 'save' && !x.deduct) extra.push('nicht abgezogen');
     return `<span class="name">${esc(x.name)}${extra.length ? ` <small>${esc(extra.join(', '))}</small>` : ''}</span>`;
@@ -97,7 +97,7 @@ const UI = (() => {
     const t = totals(ym, whatIf ? off : undefined), real = totals(ym), notes = whatIf ? [] : watch(), done = DB.items.filter(isOver);
     const rate = t.in > 0 ? Math.round(t.save / t.in * 100) : 0, text = num(t.rest);
     $('left').innerHTML = `
-      ${(allNotes ? notes : notes.slice(0, 1)).map((n) => `<div class="slip"><p><strong>${esc(n.title)}</strong><br>${amt(n.text)}</p><div>${n.kind === 'use' ? `<button type="button" data-act="used" data-arg="${n.id}">Ja, behalten</button><button type="button" data-act="edit" data-arg="${n.id}">Nein, weg damit</button>` : n.kind === 'rise' ? `<button type="button" data-act="seen" data-arg="${n.id}">Verstanden</button><button type="button" data-act="edit" data-arg="${n.id}">Ansehen</button>` : `<button type="button" data-act="edit" data-arg="${n.id}">Ansehen</button>${n.kind === 'end' ? `<a href="${esc(Remind.googleLink(DB.items.find((x) => x.id === n.id)))}" target="_blank" rel="noopener">Google Kalender</a>` : ''}`}</div></div>`).join('')}${notes.length > 1 ? `<button type="button" class="more-notes" data-act="notes">${allNotes ? 'Hinweise einklappen' : notes.length === 2 ? 'Noch 1 Hinweis zeigen' : 'Noch ' + (notes.length - 1) + ' Hinweise zeigen'}</button>` : ''}
+      ${(allNotes ? notes : notes.slice(0, 1)).map((n) => `<div class="slip"><p><strong>${esc(n.title)}</strong><br>${amt(n.text)}</p><div>${n.kind === 'person' ? `<button type="button" data-act="go" data-arg="person|${n.id}">Ansehen</button><button type="button" data-act="personAgree" data-arg="${n.id}">Ist abgemacht</button>` : n.kind === 'use' ? `<button type="button" data-act="used" data-arg="${n.id}">Ja, behalten</button><button type="button" data-act="edit" data-arg="${n.id}">Nein, weg damit</button>` : n.kind === 'rise' ? `<button type="button" data-act="seen" data-arg="${n.id}">Verstanden</button><button type="button" data-act="edit" data-arg="${n.id}">Ansehen</button>` : `<button type="button" data-act="edit" data-arg="${n.id}">Ansehen</button>${n.kind === 'end' ? `<a href="${esc(Remind.googleLink(DB.items.find((x) => x.id === n.id)))}" target="_blank" rel="noopener">Google Kalender</a>` : ''}`}</div></div>`).join('')}${notes.length > 1 ? `<button type="button" class="more-notes" data-act="notes">${allNotes ? 'Hinweise einklappen' : notes.length === 2 ? 'Noch 1 Hinweis zeigen' : 'Noch ' + (notes.length - 1) + ' Hinweise zeigen'}</button>` : ''}
       <div class="paper"><div class="sheet">
         <div class="month"><button type="button" class="step" data-act="month" data-arg="-1" aria-label="Monat zurück">${BACK}</button><button type="button" class="month-name" data-act="month" data-arg="0">${esc(monthName(ym))}</button><button type="button" class="step flip" data-act="month" data-arg="1" aria-label="Monat vor">${BACK}</button></div>
         ${whatIf ? '<p class="hint center">Tippe Posten an, um sie wegzudenken. Gespeichert wird nichts.</p>' : ''}
@@ -106,23 +106,28 @@ const UI = (() => {
         <div class="total" aria-live="polite"><span>${t.rest < 0 ? 'Fehlt' : 'Bleibt'}</span><strong class="${text.length > 9 ? 'long' : ''}${t.rest < 0 ? ' minus' : ''}">${amt(text)}</strong></div>
         ${whatIf && off.size ? `<p class="center strong">${amt(signed(t.rest - real.rest))} im Monat, ${amt(signed((t.rest - real.rest) * 12))} im Jahr</p>` : ''}
         ${t.save && t.in ? `<p class="line"><span>Sparquote</span><span>${rate} %</span></p>` : ''}
+        ${!whatIf && DB.people.length ? `<div class="tear"></div><h2 class="band people"><span>Gemeinsame Kosten</span><button type="button" class="band-add" data-act="go" data-arg="personen">verwalten</button></h2><ul>${DB.people.map((p) => { const n = People.net(p, ym); return `<li><button type="button" class="row" data-act="go" data-arg="person|${esc(p.id)}"><span class="name">${n < 0 ? 'Du an ' + esc(p.name) : esc(p.name) + ' an dich'}</span><span>${amt(num(Math.abs(n)))}</span></button></li>`; }).join('')}</ul>` : ''}
         ${done.length ? `<p class="line soft"><span>Ausgelaufen</span><span>${done.map((x) => `<button type="button" class="inline" data-act="edit" data-arg="${x.id}">${esc(x.name)}</button>`).join(' ')}</span></p>` : ''}
         ${DB.items.length ? `<button type="button" class="outline" data-act="whatif">${whatIf ? 'Wieder normal zeigen' : 'Was wäre, wenn …'}</button>` : ''}
         <button type="button" class="${DB.items.length ? 'text' : 'primary'}" data-act="go" data-arg="import">Bankdatei einlesen</button>
+        ${DB.items.length && !DB.people.length ? '<button type="button" class="text" data-act="go" data-arg="personen">Kosten mit anderen teilen</button>' : ''}
       </div></div>`;
   };
 
   /* ---------- Formular ---------- */
-  const blank = (type) => ({ id: '', type, name: '', amount: '', cents: 1, every: 1, unit: 'm', spread: false, next: '', until: '', cat: '', counted: true, deduct: true, members: 1, own: '', names: [], cancelled: false, end: '', notice: '', noticeUnit: 'm', renew: 1, lead: 14, mail: false, newCat: '', trial: '', goal: '', saved: '', history: [], checked: today(), key: '', look: null, open: '' });
-  const toForm = (x) => ({ ...x, names: [...x.names], amount: plain(x.cents), own: x.own === null ? '' : plain(x.own), notice: x.notice ? String(x.notice) : '', goal: x.goal ? plain(x.goal) : '', saved: x.saved ? plain(x.saved) : '', next: nextDate(x), shown: nextDate(x), newCat: '', open: '' });
-  const fromForm = (f) => ({ ...f, name: f.name.trim() || '…', cents: parseCents(f.amount) || 1, every: Number(f.every) || 1, own: f.own.trim() === '' ? null : parseCents(f.own), notice: Number(f.notice) || 0, goal: parseCents(f.goal) || 0, saved: parseCents(f.saved) || 0 });
+  const blank = (type) => ({ id: '', type, name: '', amount: '', cents: 1, every: 1, unit: 'm', spread: false, next: '', until: '', cat: '', counted: true, deduct: true, members: 1, own: '', names: [], cancelled: false, end: '', notice: '', noticeUnit: 'm', renew: 1, lead: 14, mail: false, newCat: '', trial: '', payer: 'me', shares: [], extra: 0, uneven: false, goal: '', saved: '', history: [], checked: today(), key: '', look: null, open: '' });
+  const shareText = (c, p) => p !== null && p !== undefined ? String(p).replace('.', ',') + ' %' : c === null || c === undefined ? '' : plain(c);
+  // „40 %“ oder „12,50“. Leer heißt: teilt sich den Rest.
+  const readShare = (t) => { t = t.trim(); if (!t) return { c: null, p: null }; const m = /^(\d{1,3}(?:[.,]\d+)?)\s*%$/.exec(t); if (m) return { c: null, p: Number(m[1].replace(',', '.')) }; return { c: parseCents(t), p: null }; };
+  const toForm = (x) => ({ ...x, names: [], shares: x.shares.map((s) => ({ id: s.id, text: shareText(s.c, s.p) })), extra: x.members - 1 - x.shares.length, uneven: x.own !== null || x.ownPct !== null || x.shares.some((s) => s.c !== null || s.p !== null), amount: plain(x.cents), own: shareText(x.own, x.ownPct), notice: x.notice ? String(x.notice) : '', goal: x.goal ? plain(x.goal) : '', saved: x.saved ? plain(x.saved) : '', next: nextDate(x), shown: nextDate(x), newCat: '', open: '' });
+  const fromForm = (f) => ({ ...f, name: f.name.trim() || '…', cents: parseCents(f.amount) || 1, every: Number(f.every) || 1, members: 1 + f.shares.length + f.extra, own: f.uneven ? readShare(f.own).c : null, ownPct: f.uneven ? readShare(f.own).p : null, shares: f.shares.map((s) => ({ id: s.id, ...(f.uneven ? readShare(s.text) : { c: null, p: null }) })), notice: Number(f.notice) || 0, goal: parseCents(f.goal) || 0, saved: parseCents(f.saved) || 0 });
   const stateOf = (f) => JSON.stringify({ ...f, open: '' });
   let before = '';
   const hintText = () => {
     const x = cleanItem(fromForm(F));
     if (!x || !parseCents(F.amount)) return '';
     const bits = [];
-    if (x.members > 1) bits.push('Dein Anteil: ' + euro(share(x)));
+    if (x.members > 1) { const s = splitOf(x); bits.push('Dein Anteil: ' + euro(s.me)); if (F.uneven) x.shares.forEach((p) => bits.push(People.nameOf(p.id) + ': ' + euro(s.by[p.id]))); }
     if (!isMonthly(x)) bits.push('im Schnitt ' + euro(average(x)) + ' pro Monat');
     bits.push(euro(average(x) * 12) + ' im Jahr');
     return bits.join(', ');
@@ -131,6 +136,18 @@ const UI = (() => {
   const remindBox = () => `<div id="remind"${contractText().startsWith('Kündigen bis') ? '' : ' hidden'}><div class="stack"><button type="button" class="outline" data-act="gcal">In Google Kalender eintragen</button></div><button type="button" class="text" data-act="ics">Andere Kalender-App</button>
       <label class="check"><input type="checkbox" data-f="mail" id="f-mail"${F.mail ? ' checked' : ''}><span>Auch per Mail erinnern</span></label><p class="hint">${demo || !Remind.on() ? 'Dafür brauchst du einmalig die Mail-Erinnerung aus den Einstellungen.' : 'Geht an ' + esc(DB.mail.to) + '.'}</p></div>`;
   const head = (title) => `<div class="panel-head"><button type="button" class="icon ink" data-act="back" aria-label="Zurück">${BACK}</button><h2>${esc(title)}</h2></div>`;
+  const shareInfo = () => { const n = F.shares.length + F.extra, who = F.shares.map((s) => People.nameOf(s.id)); return !n ? 'niemandem' : !F.extra ? who.join(', ') : who.length ? who.join(', ') + ' + ' + F.extra : n === 1 ? '1 Person' : n + ' Personen'; };
+  const partText = (v) => v === undefined ? '' : plain(Math.round(v));
+  const drawShare = () => {
+    const f = F, s = splitOf(cleanItem(fromForm(f)) || { members: 1, cents: 0 }), n = f.shares.length + f.extra;
+    return `<p class="hint">Wer trägt diese Kosten mit?</p>
+      <div class="chips">${DB.people.map((p) => `<button type="button" class="chip" data-act="sharePerson" data-arg="${esc(p.id)}" aria-pressed="${f.shares.some((x) => x.id === p.id)}">${esc(p.name)}</button>`).join('')}</div>
+      <div class="cat-new"><input id="f-newPerson" data-f="newPerson" value="${esc(f.newPerson || '')}" maxlength="40" placeholder="Neuer Name" aria-label="Neue Person"><button type="button" class="outline" data-act="shareNew">Hinzufügen</button></div>
+      <div class="stepper"><span>Weitere ohne Namen</span><button type="button" data-act="members" data-arg="-1" aria-label="Eine Person weniger"${f.extra < 1 ? ' disabled' : ''}>−</button><output>${f.extra}</output><button type="button" data-act="members" data-arg="1" aria-label="Eine Person mehr"${n >= MAX_MEMBERS - 1 ? ' disabled' : ''}>+</button></div>
+      ${n ? `<label class="check"><input type="checkbox" data-f="uneven" id="f-uneven" data-re${f.uneven ? ' checked' : ''}><span>Nicht alle zahlen gleich viel</span></label>
+      ${f.uneven ? `<p class="hint">Betrag oder Prozent, z. B. 300 oder 40 %. Wer leer bleibt, teilt sich den Rest.</p>${field('Ich', `<input data-f="own" id="f-own" maxlength="12" value="${esc(f.own)}" placeholder="${partText(s.me)}">`)}${f.shares.map((x) => field(People.nameOf(x.id), `<input data-part="${esc(x.id)}" id="part-${esc(x.id)}" maxlength="12" value="${esc(x.text)}" placeholder="${partText(s.by[x.id])}">`)).join('')}` : ''}
+      ${f.shares.length ? field('Wer bezahlt die Rechnung?', `<select data-f="payer" id="f-payer" data-re>${opt([['me', 'Ich'], ...f.shares.map((x) => [x.id, People.nameOf(x.id)])], f.payer)}</select>`, f.payer === 'me' ? 'Die anderen überweisen dir ihren Teil.' : 'Du überweist ' + People.nameOf(f.payer) + ' deinen Teil. Er wird mit dem verrechnet, was du bekommst.') : ''}` : ''}`;
+  };
   const drawForm = () => {
     const f = F, custom = !RHYTHMS.some(([k]) => k === f.every + f.unit) || f.custom, money = f.type === 'fix' || f.type === 'abo';
     const input = (k, more = '') => `<input data-f="${k}" id="f-${k}" value="${esc(f[k])}" ${more}>`;
@@ -139,7 +156,7 @@ const UI = (() => {
     return `<form data-form="item" class="paper" autocomplete="off" novalidate><div class="sheet">${head(f.id ? 'Posten bearbeiten' : 'Neuer Posten')}
       <div class="types" role="group" aria-label="Art">${Object.entries(TYPES).map(([k, t]) => `<button type="button" class="band ${k}" data-act="type" data-arg="${k}" aria-pressed="${f.type === k}">${t.one}</button>`).join('')}</div>
       ${field('Name', input('name', `maxlength="60" placeholder="${{ in: 'z. B. Gehalt', fix: 'z. B. Miete', abo: 'z. B. Netflix', save: 'z. B. ETF-Sparplan' }[f.type]}"`))}
-      ${field(f.members > 1 && money ? 'Vollpreis in Euro' : 'Betrag in Euro', input('amount', 'class="big" inputmode="decimal" maxlength="12" placeholder="0,00"'))}
+      ${field(f.shares.length + f.extra && money ? 'Vollpreis in Euro' : 'Betrag in Euro', input('amount', 'class="big" inputmode="decimal" maxlength="12" placeholder="0,00"'))}
       ${field('Wie oft?', `<select id="f-rhythm" data-f="rhythm" data-re>${opt([...RHYTHMS, ['x', 'anderer Rhythmus …']], custom ? 'x' : f.every + f.unit)}</select>`)}
       ${custom ? `<div class="pair">${field('Alle', input('every', 'inputmode="numeric" maxlength="2"'))}${field('Einheit', `<select data-f="unit" id="f-unit">${opt([['w', 'Wochen'], ['m', 'Monate']], f.unit)}</select>`)}</div>` : ''}
       ${f.every + f.unit !== '1m' || custom ? `${field('Nächste Zahlung', input('next', 'type="date"'))}<label class="check"><input type="checkbox" data-f="spread" id="f-spread"${f.spread ? ' checked' : ''}><span>Gleichmäßig auf alle Monate verteilen</span></label><p class="hint">Sonst steht der volle Betrag in dem Monat, in dem er abgebucht wird.</p>` : ''}
@@ -147,7 +164,7 @@ const UI = (() => {
       ${field('Kategorie', `<select data-f="cat" id="f-cat" data-re>${opt([['', 'keine Angabe'], ...DB.cats[f.type].map((c) => [c, c]), ['+', 'neue Kategorie …']], f.cat)}</select>`)}
       ${f.cat === '+' ? field('Name der neuen Kategorie', input('newCat', 'maxlength="40"')) : ''}
       ${f.type === 'save' ? `${check('deduct', 'Vom freien Geld abziehen')}<p class="hint">An: Das Geld ist weg vom Konto und mindert, was bleibt. Aus: Es steht nur zur Info auf dem Bon.</p>${card('goal', 'Sparziel', f.goal ? 'Ziel ' + f.goal : '', `<div class="pair">${field('Zielbetrag', input('goal', 'inputmode="decimal" maxlength="14"'))}${field('Schon gespart', input('saved', 'inputmode="decimal" maxlength="14"'))}</div><p class="hint" id="goal-text">${amt(goalText(cleanItem(fromForm(f)) || {}))}</p>`)}` : ''}
-      ${money ? card('share', 'Geteilt mit', f.members < 2 ? 'niemandem' : f.members - 1 === 1 ? '1 Person' : f.members - 1 + ' Personen', `<div class="stepper"><span>Personen mit dir</span><button type="button" data-act="members" data-arg="-1" aria-label="Eine Person weniger"${f.members < 2 ? ' disabled' : ''}>−</button><output>${f.members}</output><button type="button" data-act="members" data-arg="1" aria-label="Eine Person mehr"${f.members >= MAX_MEMBERS ? ' disabled' : ''}>+</button></div>${f.members > 1 ? field('Mein Anteil in Euro', input('own', 'inputmode="decimal" maxlength="12"'), 'Leer lassen, wenn alle gleich viel zahlen.') + Array.from({ length: f.members - 1 }, (_, i) => field('Name ' + (i + 1) + ' (freiwillig)', `<input data-name="${i}" maxlength="40" value="${esc(f.names[i] || '')}">`)).join('') : ''}`) : ''}
+      ${money ? card('share', 'Geteilt mit', shareInfo(), drawShare()) : ''}
       ${money ? card('contract', 'Vertrag und Kündigung', f.cancelled ? 'gekündigt' : f.end ? german(f.end) : '', `${check('cancelled', 'Schon gekündigt')}${field(f.cancelled ? 'Läuft aus am' : 'Vertragsende', input('end', 'type="date"'))}${f.cancelled ? '' : `<div class="pair">${field('Kündigungsfrist', input('notice', 'inputmode="numeric" maxlength="3" placeholder="0"'))}${field('Einheit', `<select data-f="noticeUnit" id="f-noticeUnit">${opt([['m', 'Monate'], ['w', 'Wochen'], ['d', 'Tage']], f.noticeUnit)}</select>`)}</div>${field('Danach', `<select data-f="renew" id="f-renew">${opt([[1, 'läuft weiter, monatlich kündbar'], [3, 'verlängert sich um 3 Monate'], [6, 'verlängert sich um 6 Monate'], [12, 'verlängert sich um 12 Monate'], [24, 'verlängert sich um 24 Monate'], [0, 'endet von selbst'], ...([0, 1, 3, 6, 12, 24].includes(f.renew) ? [] : [[f.renew, 'verlängert sich um ' + f.renew + ' Monate']])], f.renew)}</select>`)}${field('Erinnern', `<select data-f="lead" id="f-lead">${opt([[7, '1 Woche vorher'], [14, '2 Wochen vorher'], [30, '1 Monat vorher'], [90, '3 Monate vorher'], ...([7, 14, 30, 90].includes(f.lead) ? [] : [[f.lead, f.lead + ' Tage vorher']])], f.lead)}</select>`)}<p class="strong" id="contract-text">${esc(contractText())}</p>${remindBox()}${f.type === 'abo' ? field('Probezeit endet am', input('trial', 'type="date"')) : ''}`}`) : ''}
       ${card('more', 'Weitere Angaben', !f.counted ? 'zählt nicht mit' : f.until ? 'bis ' + german(f.until) : '', `${check('counted', 'Auf dem Bon mitrechnen')}${field('Letztes Mal am', input('until', 'type="date"'), 'Für Raten oder Befristetes. Danach verschwindet der Posten von selbst aus der Rechnung.')}`)}
       ${f.ref ? `<p class="hint">Betreff laut Bank: „${esc(f.ref)}“</p>` : ''}
@@ -167,11 +184,17 @@ const UI = (() => {
     if (!f.name.trim()) return fail('Gib einen Namen ein.', 'f-name');
     if (!c) return fail('Gib einen Betrag ein, z. B. 49,90.', 'f-amount');
     if (!/^\d+$/.test(f.every) || Number(f.every) < 1 || Number(f.every) > 60) return fail('Der Rhythmus muss eine Zahl von 1 bis 60 sein.', 'f-every');
-    if (f.members > 1 && f.own.trim() && !(parseCents(f.own) <= c)) return fail('Dein Anteil muss ein Betrag bis zum Vollpreis sein.', 'f-own', 'share');
+    if (f.newPerson && f.newPerson.trim()) return fail('Tippe bei der neuen Person noch auf „Hinzufügen“ oder leere das Feld.', 'f-newPerson', 'share');
+    if (f.uneven && f.shares.length + f.extra) {
+      const parts = [['f-own', f.own], ...f.shares.map((x) => ['part-' + x.id, x.text])], bad = parts.find(([, t]) => { const v = readShare(t); return v.p !== null ? v.p > 100 : v.c !== null && isNaN(v.c); });
+      if (bad) return fail('Gib den Anteil als Betrag oder Prozent ein, z. B. 300 oder 40 %.', bad[0], 'share');
+      const sp = splitOf(cleanItem(fromForm(f)));
+      if (sp.sum > c + 1 || (!sp.open && Math.abs(sp.sum - c) > 1)) return fail('Zusammen ergeben die Anteile ' + num(sp.sum) + ' statt ' + num(c) + '.', 'f-own', 'share');
+    }
     if (f.notice.trim() && !/^\d+$/.test(f.notice.trim())) return fail('Gib die Kündigungsfrist als ganze Zahl ein.', 'f-notice', 'contract');
     if ((f.goal.trim() && isNaN(parseCents(f.goal))) || (f.saved.trim() && isNaN(parseCents(f.saved)))) return fail('Gib beim Sparziel gültige Beträge ein.', 'f-goal', 'goal');
     if (f.cat === '+') { if (!catName(f.newCat)) return fail('Gib der neuen Kategorie einen Namen.', 'f-newCat'); f.cat = addCat(f.type, f.newCat); }
-    const old = DB.items.find((x) => x.id === f.id), x = cleanItem({ ...fromForm(f), id: f.id || newId(), next: old && f.next === f.shown ? old.next : f.next, members: f.type === 'in' || f.type === 'save' ? 1 : f.members });
+    const old = DB.items.find((x) => x.id === f.id), x = cleanItem({ ...fromForm(f), id: f.id || newId(), next: old && f.next === f.shown ? old.next : f.next });
     if (old && old.cents !== x.cents && old.every === x.every && old.unit === x.unit) x.history = [...old.history, { date: today(), cents: old.cents }];
     DB.items = old ? DB.items.map((y) => y.id === x.id ? x : y) : [...DB.items, x];
     if (x.key) DB.rules[x.key] = { type: x.type, name: x.name };
@@ -195,7 +218,8 @@ const UI = (() => {
     const kept = new Map((I.found || []).map((s) => [s.key + '|' + s.n + '|' + s.cents, s]));
     I.found = Bank.find(I.rows, { ...DB, rules }).map((s) => {
       const o = kept.get(s.key + '|' + s.n + '|' + s.cents);
-      return { ...s, pick: o && o.touched ? o.pick : s.known ? (s.changed ? 'yes' : 'known') : s.conf === 'sicher' ? 'yes' : '', touched: !!(o && o.touched), name: o ? o.name : s.name };
+      const person = !s.known && (s.type === 'in' || !s.changed) ? People.inBank(s) : null;
+      return { ...s, person: person ? person.name : '', pick: o && o.touched ? o.pick : person ? '' : s.known ? (s.changed ? 'yes' : 'known') : s.conf === 'sicher' ? 'yes' : '', touched: !!(o && o.touched), name: o ? o.name : s.name };
     });
     I.months = Bank.monthly(I.rows, new Set(I.transfers.filter((t) => t.on).map((t) => t.key)));
   };
@@ -229,7 +253,7 @@ const UI = (() => {
       <h3 class="band abo">Regelmäßige Zahlungen</h3>
       ${span ? '<p class="hint">Die Datei umfasst nur einen Monat. Wiederholungen erkennt die App erst ab zwei Monaten, deshalb siehst du hier nur Vermutungen.</p>' : ''}
       ${fresh.length ? '' : '<p>Nichts Neues gefunden.</p>'}
-      ${fresh.map((s) => `<article class="found ${s.type}${s.pick === 'no' ? ' no' : ''}"><div class="found-top"><input data-sname="${s.id}" value="${esc(s.name)}" maxlength="60" aria-label="Name"><strong>${amt(num(s.cents))}</strong></div>${refLine(s)}<p class="hint">${s.changed ? `Bisher ${amt(num(s.old))}. Übernehmen ändert den Betrag.` : esc([rhythmText(s), s.n > 1 ? s.n + ' × gefunden' : 'erst 1 × gefunden', s.vary ? 'Betrag schwankt, mittlerer Wert' : '', s.split ? 'an ' + s.rowsName : '', /^Betreff/.test(s.why || '') ? '' : s.why].filter(Boolean).join(', '))}${s.rise && !s.changed ? `, vorher ${amt(num(s.rise.cents))}` : ''}</p>${proof(s)}<div class="found-actions">${s.known ? '' : `<select data-stype="${s.id}" aria-label="Art">${opt(s.type === 'in' ? [['in', 'Einkunft']] : [['fix', 'Fixkosten'], ['abo', 'Abo'], ['save', 'Ansparung']], s.type)}</select>`}<button type="button" data-act="pickYes" data-arg="${s.id}" aria-pressed="${s.pick === 'yes'}">Annehmen</button><button type="button" data-act="pickNo" data-arg="${s.id}" aria-pressed="${s.pick === 'no'}">Ablehnen</button></div></article>`).join('')}
+      ${fresh.map((s) => `<article class="found ${s.type}${s.pick === 'no' ? ' no' : ''}"><div class="found-top"><input data-sname="${s.id}" value="${esc(s.name)}" maxlength="60" aria-label="Name"><strong>${amt(num(s.cents))}</strong></div>${refLine(s)}<p class="hint">${s.changed ? `Bisher ${amt(num(s.old))}. Übernehmen ändert den Betrag.` : esc([rhythmText(s), s.n > 1 ? s.n + ' × gefunden' : 'erst 1 × gefunden', s.vary ? 'Betrag schwankt, mittlerer Wert' : '', s.split ? 'an ' + s.rowsName : '', /^Betreff/.test(s.why || '') ? '' : s.why].filter(Boolean).join(', '))}${s.rise && !s.changed ? `, vorher ${amt(num(s.rise.cents))}` : ''}</p>${s.person ? `<p class="strong">${s.type === 'in' ? 'Das ist wohl der Anteil von ' + esc(s.person) + '. Er ist auf deinem Bon schon abgezogen, also besser ablehnen.' : 'Das ist wohl dein Anteil an ' + esc(s.person) + '. Er steckt schon in den geteilten Posten, also besser ablehnen.'}</p>` : ''}${proof(s)}<div class="found-actions">${s.known ? '' : `<select data-stype="${s.id}" aria-label="Art">${opt(s.type === 'in' ? [['in', 'Einkunft']] : [['fix', 'Fixkosten'], ['abo', 'Abo'], ['save', 'Ansparung']], s.type)}</select>`}<button type="button" data-act="pickYes" data-arg="${s.id}" aria-pressed="${s.pick === 'yes'}">Annehmen</button><button type="button" data-act="pickNo" data-arg="${s.id}" aria-pressed="${s.pick === 'no'}">Ablehnen</button></div></article>`).join('')}
       ${known ? `<p class="hint">${known === 1 ? '1 Posten steht' : known + ' Posten stehen'} schon unverändert auf deinem Bon.</p>` : ''}
       <div class="tear"></div>
       <h3 class="band in">Monate für den Rückblick</h3>
@@ -307,6 +331,7 @@ const UI = (() => {
         <details class="card"><summary><span>Passwort ändern</span></summary><div class="card-body"><form data-form="password">${pw('pw0', 'Bisheriges Passwort', 'current-password')}${pw('pw1', 'Neues Passwort', 'new-password')}${pw('pw2', 'Noch einmal', 'new-password')}<p id="gate-note" class="error" role="alert" hidden></p><button class="primary">Passwort ändern</button></form></div></details>
         <button type="button" class="text" data-act="codeNew">Neuen Ersatzschlüssel erzeugen</button>`)}
       ${block('Sicherung', '<p class="hint">Eine verschlüsselte Datei. Zum Öffnen brauchst du dein Passwort.</p><div class="pair"><button type="button" class="outline" data-act="vaultSave">Speichern</button><button type="button" class="outline" data-act="pick" data-arg="vault">Öffnen</button></div>')}`}
+      ${block('Gemeinsame Kosten', '<button type="button" class="outline" data-act="go" data-arg="personen">Personen verwalten</button>')}
       ${block('Kategorien', '<button type="button" class="outline" data-act="go" data-arg="kategorien">Kategorien verwalten</button>')}
       ${block('Erinnerung per Mail', `<p class="hint">${Remind.on() && !demo ? 'Aktiv für ' + esc(DB.mail.to) + '.' + (Remind.error() ? ' <span class="error">Zuletzt nicht übertragen: ' + esc(Remind.error()) + '</span>' : '') : 'Schickt dir vor Kündigungsfristen eine Mail, auch wenn die App zu ist.'}</p><button type="button" class="outline" data-act="mailOpen">${Remind.on() && !demo ? 'Ansehen und ändern' : 'Einrichten'}</button>`)}
       ${block('Abostapel', '<p class="hint">Liest das Backup oder die Excel-Datei von Abostapel. Zurück gehen nur Abos, nie Einkünfte oder Ansparungen. Diese Datei ist nicht verschlüsselt.</p><div class="pair"><button type="button" class="outline" data-act="pick" data-arg="data">Abos holen</button><button type="button" class="outline" data-act="toAbo">Abos geben</button></div>')}
@@ -318,6 +343,25 @@ const UI = (() => {
     </div></div>`;
   };
 
+  const drawPeople = () => `<div class="paper"><div class="sheet">${head('Gemeinsame Kosten')}<p class="hint">Für alle, mit denen du dir Miete, Strom oder Abos teilst. Du hakst an, was wer mitträgt, und bekommst pro Person eine einzige Summe.</p>
+      ${DB.people.length ? `<ul class="people">${DB.people.map((p) => { const n = People.net(p), k = People.lines(p).length; return `<li><button type="button" class="row" data-act="go" data-arg="person|${esc(p.id)}"><span class="name"><strong>${esc(p.name)}</strong><small>${k ? (k === 1 ? '1 Posten' : k + ' Posten') + (n < 0 ? ', du überweist' : '') : 'noch nichts zugeordnet'}</small></span><span>${amt(num(Math.abs(n)))}</span></button></li>`; }).join('')}</ul>` : ''}
+      <form data-form="person" class="cat-new"><input id="new-person" maxlength="40" placeholder="Name, z. B. Alex" aria-label="Neue Person"><button class="outline">Hinzufügen</button></form></div></div>`;
+  const drawPerson = () => {
+    const p = People.get(arg);
+    if (!p) return drawPeople();
+    const lines = People.lines(p, p.exact ? ym : undefined), sum = lines.reduce((t, l) => t + l.cents, 0), changed = !p.exact && p.agreed && p.agreed.cents !== sum, list = People.shareable().sort((a, b) => b.cents * perMonth(b) - a.cents * perMonth(a)), seldom = list.some((x) => !isMonthly(x) && x.shares.some((s) => s.id === p.id));
+    return `<div class="paper"><div class="sheet">${head(p.name)}
+      ${p.exact ? `<div class="month"><button type="button" class="step" data-act="month" data-arg="-1" aria-label="Monat zurück">${BACK}</button><span class="month-name">${esc(monthName(ym))}</span><button type="button" class="step flip" data-act="month" data-arg="1" aria-label="Monat vor">${BACK}</button></div>` : ''}
+      ${lines.length ? `${lines.map((l) => `<p class="line"><span>${esc(l.x.name)}${l.x.payer === p.id ? ` <small>zahlt ${esc(p.name)}</small>` : ''}</span><span>${amt(num(l.cents))}</span></p>`).join('')}
+      <div class="total"><span>${sum < 0 ? 'Du an ' + esc(p.name) : esc(p.name) + ' an dich'}</span><strong>${amt(num(Math.abs(sum)))}</strong></div>
+      <p class="hint">${p.exact ? 'In diesem Monat.' : 'Jeden Monat gleich, passend für einen Dauerauftrag.'}</p>
+      ${changed ? `<p class="strong">Bisher abgemacht: ${amt(num(Math.abs(p.agreed.cents)))}, seit ${german(p.agreed.date)}</p>` : p.agreed && !p.exact ? `<p class="hint">So abgemacht am ${german(p.agreed.date)}. Ändert sich ein Posten, bekommst du einen Hinweis.</p>` : ''}
+      <div class="stack">${!p.exact && (changed || !p.agreed) ? '<button type="button" class="primary" data-act="personAgree">Betrag ist abgemacht</button>' : ''}<button type="button" class="outline" data-act="personSend">Aufstellung schicken</button></div>` : '<p>Hak unten an, welche Kosten ihr euch teilt.</p>'}
+      <div class="tear"></div><h3>${esc(p.name)} beteiligt sich an</h3>
+      ${list.map((x) => { const on = x.shares.some((s) => s.id === p.id), s = splitOf(x); return `<div class="assign"><label class="check"><input type="checkbox" data-assign="${x.id}"${on ? ' checked' : ''}><span>${esc(x.name)}<small>${on ? amt(num(s.by[p.id])) + ' von ' + amt(num(x.cents)) : amt(num(x.cents))}${isMonthly(x) ? '' : ' ' + esc(rhythmText(x))}</small></span></label>${on ? `<button type="button" class="text" data-act="edit" data-arg="${x.id}" aria-label="Aufteilung von ${esc(x.name)} ändern">ändern</button>` : ''}</div>`; }).join('') || '<p class="hint">Trag zuerst Fixkosten oder Abos ein.</p>'}
+      ${seldom || p.exact ? `<div class="tear"></div><label class="check"><input type="checkbox" id="p-exact"${p.exact ? ' checked' : ''}><span>Seltene Kosten erst im Monat der Abbuchung</span></label><p class="hint">Sonst werden Jahreskosten auf alle Monate verteilt, damit die Summe gleich bleibt.</p>` : ''}
+      <div class="tear"></div>${field('Name', `<input id="p-name" maxlength="40" value="${esc(p.name)}">`)}<button type="button" class="text danger" data-act="personDrop">Person entfernen</button></div></div>`;
+  };
   const drawCats = () => `<div class="paper"><div class="sheet">${head('Kategorien')}<p class="hint">Zum Umbenennen einfach in den Namen tippen. Deine Posten ziehen mit.</p>${Object.entries(TYPES).map(([t, d]) => `<h3 class="band ${t} cat-head">${d.name}</h3>${DB.cats[t].map((c, i) => { const n = DB.items.filter((x) => x.type === t && x.cat === c).length; return `<div class="cat"><input data-cat="${t}|${i}" id="cat-${t}-${i}" value="${esc(c)}" maxlength="40" aria-label="Kategorie umbenennen"><small>${n ? n + ' ×' : ''}</small><button type="button" class="icon ink" data-act="catDrop" data-arg="${t}|${i}" aria-label="${esc(c)} löschen">✕</button></div>`; }).join('') || '<p class="hint">Keine Kategorien.</p>'}<form data-form="cat" data-type="${t}" class="cat-new"><input id="new-${t}" maxlength="40" placeholder="Neue Kategorie" aria-label="Neue Kategorie für ${d.name}"><button class="outline">Hinzufügen</button></form>`).join('')}</div></div>`;
   const drawMail = () => {
     if (demo || !DB.mail) return `<div class="paper"><div class="sheet">${head('Erinnerung per Mail')}<p>In der Demo werden keine Mails verschickt. Das steht bereit, sobald du deinen eigenen Kassensturz anlegst.</p></div></div>`;
@@ -339,7 +383,7 @@ const UI = (() => {
   /* ---------- Zeichnen und Wechseln ---------- */
   const drawPanel = () => {
     const el = $('right'), focus = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : '', show = view === 'bon' ? (wide() ? 'jahr' : '') : view;
-    el.innerHTML = show === 'posten' && F ? drawForm() : show === 'import' ? drawImport() : show === 'monat' ? drawMonth() : show === 'mehr' ? drawMore() : show === 'kategorien' ? drawCats() : show === 'mail' ? drawMail() : show === 'jahr' ? drawYear() : '';
+    el.innerHTML = show === 'posten' && F ? drawForm() : show === 'import' ? drawImport() : show === 'monat' ? drawMonth() : show === 'mehr' ? drawMore() : show === 'personen' ? drawPeople() : show === 'person' ? drawPerson() : show === 'kategorien' ? drawCats() : show === 'mail' ? drawMail() : show === 'jahr' ? drawYear() : '';
     if (focus && $(focus)) $(focus).focus({ preventScroll: true });
   };
   const draw = (top = false) => {
@@ -369,12 +413,12 @@ const UI = (() => {
   let picking = '';
   const actions = {
     home: () => guard(() => { ym = thisMonth(); leave(); }),
-    go: (a) => guard(() => go(a)),
+    go: (a) => guard(() => go(...a.split('|'))),
     back: () => guard(() => PARENT[view] ? go(PARENT[view]) : leave()),
     add: (a) => guard(() => { openForm(blank(a || (DB.items.some((x) => x.type === 'in') ? 'fix' : 'in'))); if (matchMedia('(pointer: fine)').matches) $('f-name').focus(); }),
     edit: (a) => guard(() => { const x = item(a); if (!x) return; const n = watch().find((w) => w.id === a); openForm({ ...toForm(x), open: n && ['end', 'use', 'trial'].includes(n.kind) ? 'contract' : '' }); before = stateOf(F); drawPanel(); }),
     discreet: () => setDiscreet(store.get('kassensturz-diskret') !== '1'),
-    month: (a) => { ym = a === '0' ? thisMonth() : shiftMonth(ym, Number(a)); drawBon(); },
+    month: (a) => { ym = a === '0' ? thisMonth() : shiftMonth(ym, Number(a)); drawBon(); if (view === 'person') drawPanel(); },
     notes: () => { allNotes = !allNotes; drawBon(); },
     whatif: () => { whatIf = !whatIf; off.clear(); drawBon(); },
     toggle: (a) => { if (off.has(a)) off.delete(a); else off.add(a); drawBon(); },
@@ -391,7 +435,19 @@ const UI = (() => {
     mailScript: async () => { try { await navigator.clipboard.writeText(Remind.script(DB.mail.key)); toast('Skript kopiert.'); } catch { $('script').hidden = false; $('script').focus(); $('script').select(); toast('Markiert. Kopiere es bitte von Hand.'); } },
     mailOff: () => ask('Mail-Erinnerung ausschalten?', 'Geplante Mails werden gelöscht. Das Skript in deinem Google-Konto kannst du danach dort entfernen.', [{ label: 'Ausschalten', run: async () => { try { await Remind.stop(DB.mail); } catch (e) { return toast('Noch nicht ausgeschaltet. ' + e.message); } DB.mail = { ...DB.mail, to: '', url: '' }; if (await commit()) { drawPanel(); toast('Mail-Erinnerung ist aus.'); } } }]),
     type: (a) => { F.type = a; if (!DB.cats[a].includes(F.cat)) F.cat = ''; drawPanel(); },
-    members: (a) => { F.members = Math.min(MAX_MEMBERS, Math.max(1, F.members + Number(a))); if (!F.open.includes('share')) F.open += ' share'; drawPanel(); },
+    members: (a) => { F.extra = Math.min(MAX_MEMBERS - 1 - F.shares.length, Math.max(0, F.extra + Number(a))); if (!F.open.includes('share')) F.open += ' share'; drawPanel(); },
+    sharePerson: (a) => {
+      if (F.shares.some((x) => x.id === a)) { F.shares = F.shares.filter((x) => x.id !== a); if (F.payer === a) F.payer = 'me'; }
+      else if (F.shares.length + F.extra < MAX_MEMBERS - 1 || F.extra) { if (F.extra) F.extra--; F.shares = [...F.shares, { id: a, text: '' }]; }
+      if (!F.open.includes('share')) F.open += ' share';
+      drawPanel();
+    },
+    // Die Person wird gleich angelegt und gespeichert, der Posten erst mit „Speichern“
+    shareNew: async () => { const p = People.add(F.newPerson || ''); if (!p) return $('f-newPerson').focus(); F.newPerson = ''; if (!F.shares.some((x) => x.id === p.id)) actions.sharePerson(p.id); await commit(); drawPanel(); },
+    personToggle: async (a) => { const x = item(a); if (!People.toggle(x, arg)) return toast('Mehr als ' + MAX_MEMBERS + ' Personen gehen nicht.'); if (await commit()) { drawBon(); drawPanel(); } },
+    personAgree: async (a) => { const p = People.get(a || arg); p.agreed = { cents: People.net(p), date: today() }; if (await commit()) { drawBon(); drawPanel(); toast('Gemerkt. Ändert sich die Summe, sage ich Bescheid.'); } },
+    personSend: async () => { const text = People.letter(People.get(arg), People.get(arg).exact ? ym : undefined); if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } } try { await navigator.clipboard.writeText(text); toast('Aufstellung kopiert.'); } catch { toast('Kopieren geht hier nicht.'); } },
+    personDrop: () => { const p = People.get(arg), n = DB.items.filter((x) => x.shares.some((q) => q.id === p.id)).length; ask(p.name + ' entfernen?', n ? (n === 1 ? '1 Posten wird' : n + ' Posten werden') + ' dann ohne ' + p.name + ' aufgeteilt. Dein Anteil steigt entsprechend.' : 'Es ist kein Posten zugeordnet.', [{ label: 'Entfernen', run: async () => { People.remove(p.id); if (await commit()) go('personen'); } }]); },
     remove: () => { const id = F.id, name = F.name; ask(name + ' löschen?', 'Der Posten verschwindet vom Bon.', [{ label: 'Löschen', run: async () => { DB.items = DB.items.filter((x) => x.id !== id); if (await commit()) leave(); } }]); },
     year: (a) => { const all = years(); year = all[Math.min(all.length - 1, Math.max(0, all.indexOf(year) + Number(a)))]; drawPanel(); },
     monthOpen: (a) => guard(() => go('monat', a)),
@@ -435,7 +491,7 @@ const UI = (() => {
   /* ---------- Eingaben ---------- */
   document.addEventListener('input', (e) => {
     const el = e.target, k = el.dataset.f;
-    if (F && el.dataset.name !== undefined) { F.names[Number(el.dataset.name)] = el.value; return; }
+    if (F && el.dataset.part) { F.shares.find((x) => x.id === el.dataset.part).text = el.value; $('form-error').hidden = true; $('calc').innerHTML = amt(hintText()); return; }
     if (I && el.dataset.sname) { I.found.find((s) => s.id === el.dataset.sname).name = el.value; return; }
     if (!F || !k) return;
     const v = el.type === 'checkbox' ? el.checked : el.value;
@@ -454,6 +510,14 @@ const UI = (() => {
     else if (I && d.save !== undefined) { const t = I.transfers.find((x) => x.key === d.save); t.on = el.checked; if (!t.on && !t.why) t.why = ''; recount(); drawPanel(); }
     else if (I && d.month) { if (el.checked) I.pickMonths.add(d.month); else I.pickMonths.delete(d.month); drawPanel(); }
     else if (I && d.stype) { const s = I.found.find((x) => x.id === d.stype); s.type = el.value; s.cat = ''; s.touched = true; s.pick = 'yes'; const t = I.transfers.find((x) => x.key === s.key); if (t && t.on !== (el.value === 'save')) { t.on = el.value === 'save'; const type = s.type; recount(); I.found.filter((x) => x.key === t.key).forEach((x) => { x.type = type; }); } drawPanel(); }
+    else if (d.assign) { actions.personToggle(d.assign); }
+    else if (el.id === 'p-exact') { People.get(arg).exact = el.checked; if (await commit()) { drawBon(); drawPanel(); } }
+    else if (el.id === 'p-name') {
+      const p = People.get(arg), name = catName(el.value);
+      if (!name || DB.people.some((q) => q !== p && norm(q.name) === norm(name))) { el.value = p.name; return toast(name ? 'Diesen Namen gibt es schon.' : 'Gib einen Namen ein.'); }
+      p.name = name;
+      if (await commit()) { drawBon(); drawPanel(); }
+    }
     else if (d.cat) {
       const [type, i] = d.cat.split('|'), old = DB.cats[type][Number(i)], name = catName(el.value);
       if (!name || DB.cats[type].some((c) => c !== old && norm(c) === norm(name))) { el.value = old; return toast(name ? 'Diese Kategorie gibt es schon.' : 'Eine Kategorie braucht einen Namen. Zum Entfernen tippe auf ✕.'); }
@@ -490,7 +554,7 @@ const UI = (() => {
     } catch { list = null; }
     if (!list || !list.length) return toast('In dieser Datei finde ich keine Posten von Abostapel oder Kassensturz.');
     const r = Exchange.merge(list);
-    ask((list.length === 1 ? '1 Posten' : list.length + ' Posten') + ' laden?', [r.added && r.added + ' neu', r.updated && r.updated + ' schon da, werden aktualisiert', bad && bad + ' Zeilen nicht lesbar'].filter(Boolean).join('\n'), [{ label: 'Laden', run: async () => { DB.items = r.items; DB.items.forEach((x) => { if (x.cat) x.cat = addCat(x.type, x.cat); }); if (await commit()) { leave(); toast('Geladen.'); } } }]);
+    ask((list.length === 1 ? '1 Posten' : list.length + ' Posten') + ' laden?', [r.added && r.added + ' neu', r.updated && r.updated + ' schon da, werden aktualisiert', bad && bad + ' Zeilen nicht lesbar'].filter(Boolean).join('\n'), [{ label: 'Laden', run: async () => { DB.items = r.items; adoptNames(DB.items, DB.people); DB.items.forEach((x) => { if (x.cat) x.cat = addCat(x.type, x.cat); }); if (await commit()) { leave(); toast('Geladen.'); } } }]);
   };
   const forms = {
     create: (f) => { const p = newPassword(); if (p) return working(f, async () => { DB = cleanDb(null); const c = await Vault.create(p, DB); demo = false; gate = ''; view = 'bon'; Cloud.changed(); showCode(c); }); },
@@ -498,6 +562,7 @@ const UI = (() => {
     code: (f) => { const p = newPassword(); if (p) return working(f, async () => { let d; try { d = await Vault.openWithCode($('rec').value); } catch { return say('Der Ersatzschlüssel stimmt nicht.'); } DB = cleanDb(d); await Vault.changePassword(p, DB); Cloud.changed(); enter(DB); toast('Neues Passwort gespeichert.'); }); },
     password: (f) => { const p = newPassword(); if (p) return working(f, async () => { if (!await Vault.checkPassword($('pw0').value)) return say('Das bisherige Passwort stimmt nicht.'); await Vault.changePassword(p, DB); Cloud.changed(); drawPanel(); toast('Passwort geändert.'); }); },
     item: saveForm,
+    person: async () => { const name = catName($('new-person').value); if (!name) return; if (DB.people.some((p) => norm(p.name) === norm(name))) return toast('Diesen Namen gibt es schon.'); const p = People.add(name); if (await commit()) go('person', p.id); },
     cat: async (f) => {
       const type = f.dataset.type, name = catName(f.querySelector('input').value);
       if (!name) return;
