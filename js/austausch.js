@@ -82,7 +82,7 @@ const Exchange = (() => {
       const i = items.findIndex((y) => y.type === x.type && (y.id === x.id || norm(y.name) === norm(x.name)));
       if (i < 0) { items.push(items.some((y) => y.id === x.id) ? { ...x, id: newId() } : x); added++; return; }
       const old = items[i], history = old.cents !== x.cents && old.every === x.every && old.unit === x.unit ? [...old.history, { date: today(), cents: old.cents }] : old.history;
-      items[i] = cleanItem({ ...old, ...x, id: old.id, history, key: old.key, checked: old.checked, seen: old.seen, trial: old.trial, until: old.until, cat: x.cat || old.cat, spread: old.spread, look: { ...old.look, ...x.look } });
+      items[i] = cleanItem({ ...old, ...x, id: old.id, history, key: old.key, sig: old.sig, ref: old.ref, checked: old.checked, seen: old.seen, trial: old.trial, until: old.until, cat: x.cat || old.cat, spread: old.spread, look: { ...old.look, ...x.look } });
       updated++;
     });
     return { items, added, updated };

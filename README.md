@@ -9,7 +9,7 @@ https://robert-wlr.github.io/Kassensturz/ · [Alles auf einen Blick](https://rob
 - **Erinnerungen:** Kündigungsfristen in Google Kalender oder eine andere Kalender-App eintragen, auf Wunsch zusätzlich per Mail
 - **Eigene Kategorien:** hinzufügen, umbenennen, löschen
 - **Was wäre, wenn:** Posten wegdenken und sehen, was mehr übrig bliebe
-- **Bankdatei einlesen:** CSV oder Excel. Die App erkennt regelmäßige Zahlungen, schlägt sie vor und merkt sich, was Ansparungen sind.
+- **Bankdatei einlesen:** CSV oder Excel. Die App erkennt regelmäßige Zahlungen, schlägt sie vor und merkt sich, was Ansparungen sind. Der Betreff wird gekürzt angezeigt und hilft, mehrere Zahlungen an denselben Empfänger zu trennen.
 - **Rückblick:** Was pro Monat und Jahr wirklich übrig blieb
 - **Austausch mit [Abostapel](https://github.com/Robert-Wlr/Abostapel)** in beide Richtungen
 

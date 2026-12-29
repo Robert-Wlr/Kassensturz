@@ -25,7 +25,7 @@ const Demo = (() => {
         { type: 'abo', name: 'Musik', cents: 1099, cat: 'Streaming', checked: ahead(-200) },
         { type: 'abo', name: 'Cloudspeicher', cents: 299, cat: 'Software' },
         { type: 'save', name: 'ETF-Sparplan', cents: 25000, cat: 'ETF und Aktien', key: 'muster broker bank' },
-        { type: 'save', name: 'Urlaub', cents: 15000, key: 'robin muster', cat: 'Sparziel', goal: 240000, saved: 135000 }
+        { type: 'save', name: 'Urlaub', cents: 15000, key: 'robin muster#tagesgeld urlaub', sig: 'tagesgeld urlaub', cat: 'Sparziel', goal: 240000, saved: 135000 }
       ], months
     });
   };
@@ -37,13 +37,14 @@ const Demo = (() => {
       put(b, 1, 'Hausverwaltung Muster', 'Dauerauftrag', 'Miete Musterweg 1', -89000);
       put(b, 2, 'MUSTER BROKER BANK AG', 'Dauerauftrag', 'Sparplan ETF Welt', -25000);
       put(b, 2, 'Robin Muster', 'Dauerauftrag', 'Tagesgeld Urlaub', -15000);
-      put(b, 3, 'Stadtwerke Beispielstadt GmbH', 'Basislastschrift', 'Abschlag Strom Vertrag 4711', -4800);
+      put(b, 2, 'Robin Muster', 'Dauerauftrag', 'Rücklage Auto', -5000);
+      put(b, 3, 'Stadtwerke Beispielstadt GmbH', 'Basislastschrift', 'Abschlag Strom Vertrag 4711 Rechnung ' + (880000000000 + b * 7411) + ' EREF: R' + b + '77A0123456', -4800);
       put(b, 5, 'Netz Beispiel GmbH', 'Basislastschrift', 'Internet Rechnung', -3500);
       put(b, 9, 'PayPal Europe S.a.r.l. et Cie S.C.A', 'Basislastschrift', '1055/PP.1234.PP/. Musik Beispiel, Ihr Einkauf bei Musik Beispiel EREF: 1055', -1099);
       put(b, 12, 'Serien Streaming Beispiel', 'Basislastschrift', 'Abo Premium', b > 3 ? -1799 : -1999);
       put(b, 14, 'DZ BANK AG', 'Kartenzahlung Debit MC', 'Hoerbuch Abo Beispiel.J72VR4RN5/Musterstr 6/BERLIN/DE/0', -995);
       put(b, 15, 'Fitness Beispiel GmbH', 'Basislastschrift', 'Mitgliedsbeitrag', -2990);
-      put(b, 15, 'Technik Finanz', 'Basislastschrift', 'Rate Laptop', -5900);
+      put(b, 15, 'Technik Finanz', 'Basislastschrift', 'Rate ' + (13 - b) + ' Laptop', -5900);
       put(b, 27, 'MUSTER ARBEITGEBER GMBH', 'Gehalt/Rente', 'Lohn Gehalt', 285000);
       if (b % 3 === 1) put(b, 20, 'Beitragsservice Muster', 'Basislastschrift', 'Rundfunkbeitrag', -5508);
       if (b === 10) put(b, 1, 'Beispiel Versicherung AG', 'Basislastschrift', 'Kfz-Versicherung Jahresbeitrag', -62400);

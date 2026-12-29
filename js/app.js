@@ -150,6 +150,7 @@ const UI = (() => {
       ${money ? card('share', 'Geteilt mit', f.members < 2 ? 'niemandem' : f.members - 1 === 1 ? '1 Person' : f.members - 1 + ' Personen', `<div class="stepper"><span>Personen mit dir</span><button type="button" data-act="members" data-arg="-1" aria-label="Eine Person weniger"${f.members < 2 ? ' disabled' : ''}>−</button><output>${f.members}</output><button type="button" data-act="members" data-arg="1" aria-label="Eine Person mehr"${f.members >= MAX_MEMBERS ? ' disabled' : ''}>+</button></div>${f.members > 1 ? field('Mein Anteil in Euro', input('own', 'inputmode="decimal" maxlength="12"'), 'Leer lassen, wenn alle gleich viel zahlen.') + Array.from({ length: f.members - 1 }, (_, i) => field('Name ' + (i + 1) + ' (freiwillig)', `<input data-name="${i}" maxlength="40" value="${esc(f.names[i] || '')}">`)).join('') : ''}`) : ''}
       ${money ? card('contract', 'Vertrag und Kündigung', f.cancelled ? 'gekündigt' : f.end ? german(f.end) : '', `${check('cancelled', 'Schon gekündigt')}${field(f.cancelled ? 'Läuft aus am' : 'Vertragsende', input('end', 'type="date"'))}${f.cancelled ? '' : `<div class="pair">${field('Kündigungsfrist', input('notice', 'inputmode="numeric" maxlength="3" placeholder="0"'))}${field('Einheit', `<select data-f="noticeUnit" id="f-noticeUnit">${opt([['m', 'Monate'], ['w', 'Wochen'], ['d', 'Tage']], f.noticeUnit)}</select>`)}</div>${field('Danach', `<select data-f="renew" id="f-renew">${opt([[1, 'läuft weiter, monatlich kündbar'], [3, 'verlängert sich um 3 Monate'], [6, 'verlängert sich um 6 Monate'], [12, 'verlängert sich um 12 Monate'], [24, 'verlängert sich um 24 Monate'], [0, 'endet von selbst'], ...([0, 1, 3, 6, 12, 24].includes(f.renew) ? [] : [[f.renew, 'verlängert sich um ' + f.renew + ' Monate']])], f.renew)}</select>`)}${field('Erinnern', `<select data-f="lead" id="f-lead">${opt([[7, '1 Woche vorher'], [14, '2 Wochen vorher'], [30, '1 Monat vorher'], [90, '3 Monate vorher'], ...([7, 14, 30, 90].includes(f.lead) ? [] : [[f.lead, f.lead + ' Tage vorher']])], f.lead)}</select>`)}<p class="strong" id="contract-text">${esc(contractText())}</p>${remindBox()}${f.type === 'abo' ? field('Probezeit endet am', input('trial', 'type="date"')) : ''}`}`) : ''}
       ${card('more', 'Weitere Angaben', !f.counted ? 'zählt nicht mit' : f.until ? 'bis ' + german(f.until) : '', `${check('counted', 'Auf dem Bon mitrechnen')}${field('Letztes Mal am', input('until', 'type="date"'), 'Für Raten oder Befristetes. Danach verschwindet der Posten von selbst aus der Rechnung.')}`)}
+      ${f.ref ? `<p class="hint">Betreff laut Bank: „${esc(f.ref)}“</p>` : ''}
       ${f.history.length ? `<p class="hint">Früher: ${f.history.map((h) => amt(num(h.cents)) + ' bis ' + german(h.date)).join(', ')}</p>` : ''}
       <p id="form-error" class="error" role="alert" hidden></p>
       <div class="stack"><button class="primary">Speichern</button>${f.id ? '<button type="button" class="text danger" data-act="remove">Posten löschen</button>' : '<button type="button" class="text" data-act="go" data-arg="import">Lieber aus einer Bankdatei einlesen</button>'}</div>
@@ -190,7 +191,7 @@ const UI = (() => {
   const recount = () => {
     const rules = { ...DB.rules };
     // Nur eigene Entscheidungen gehen als Regel ein, nicht was die App selbst vermutet
-    I.transfers.forEach((t) => { if (t.on !== t.first) rules[t.key] = { type: t.on ? 'save' : 'none' }; });
+    I.transfers.forEach((t) => { if (t.on !== t.first) Bank.setRule(rules, t.key, { type: t.on ? 'save' : 'none' }); });
     const kept = new Map((I.found || []).map((s) => [s.key + '|' + s.n + '|' + s.cents, s]));
     I.found = Bank.find(I.rows, { ...DB, rules }).map((s) => {
       const o = kept.get(s.key + '|' + s.n + '|' + s.cents);
@@ -214,7 +215,9 @@ const UI = (() => {
     const mapping = `<details class="card" data-card="cols"${I.columns ? ' open' : ''}><summary><span>Spalten</span><span class="info">${I.ok ? 'erkannt' : 'bitte zuordnen'}</span></summary><div class="card-body">${Object.entries(Bank.FIELDS).map(([k, [label]]) => field(label, `<select data-map="${k}">${opt(cols, I.src.map[k] ?? '')}</select>`)).join('')}<p class="hint">Nötig sind Datum und Betrag (oder Soll und Haben). Empfänger und Verwendungszweck machen die Vorschläge besser. Die Zuordnung merkt sich die App für diese Bank.</p></div></details>`;
     if (!I.ok) return `<div class="paper"><div class="sheet">${head('Bankdatei einlesen')}<p>Ich finde in <strong>${esc(I.name)}</strong> keine Buchungen. Welche Spalte ist welche?</p>${mapping}<button type="button" class="text" data-act="pick" data-arg="bank">Andere Datei wählen</button></div></div>`;
     const fresh = I.found.filter((s) => s.pick !== 'known'), known = I.found.length - fresh.length, saves = I.transfers.filter((t) => t.on || t.why), others = I.transfers.filter((t) => !t.on && !t.why);
-    const transfer = (t) => `<label class="check wide"><input type="checkbox" data-save="${esc(t.key)}"${t.on ? ' checked' : ''}><span class="grow">${esc(t.name)}<small>${esc([t.why, t.n + ' ×'].filter(Boolean).join(', '))}</small></span><span>${amt(num(t.cents))}</span></label>`;
+    const proof = (s) => `<details class="proof"><summary>${s.rows.length < s.n ? 'Letzte ' + s.rows.length + ' Buchungen' : s.n === 1 ? 'Buchung' : 'Buchungen'} ansehen</summary>${s.rows.map((r) => `<p><span>${german(r.date)}</span><span>${amt(num(r.cents))}</span><span>${esc(r.text || 'ohne Betreff')}</span></p>`).join('')}</details>`;
+    const refLine = (s) => s.ref && norm(s.ref) !== norm(s.name) ? `<p class="ref">„${esc(s.ref)}“</p>` : '';
+    const transfer = (t) => `<label class="check wide"><input type="checkbox" data-save="${esc(t.key)}"${t.on ? ' checked' : ''}><span class="grow">${esc(t.name)}${t.ref ? `<span class="ref">„${esc(t.ref)}“</span>` : ''}<small>${esc([/^Betreff/.test(t.why) ? '' : t.why, t.n + ' ×'].filter(Boolean).join(', '))}</small></span><span>${amt(num(t.cents))}</span></label>`;
     const span = I.rows[0].date.slice(0, 7) === I.rows[I.rows.length - 1].date.slice(0, 7);
     return `<div class="paper"><div class="sheet">${head('Bankdatei einlesen')}
       <p class="line"><span>${I.rows.length} Buchungen${I.bad ? `, ${I.bad} Zeilen übersprungen` : ''}</span><span>${german(I.rows[0].date)}<br>bis ${german(I.rows[I.rows.length - 1].date)}</span></p>
@@ -226,7 +229,7 @@ const UI = (() => {
       <h3 class="band abo">Regelmäßige Zahlungen</h3>
       ${span ? '<p class="hint">Die Datei umfasst nur einen Monat. Wiederholungen erkennt die App erst ab zwei Monaten, deshalb siehst du hier nur Vermutungen.</p>' : ''}
       ${fresh.length ? '' : '<p>Nichts Neues gefunden.</p>'}
-      ${fresh.map((s) => `<article class="found ${s.type}${s.pick === 'no' ? ' no' : ''}"><div class="found-top"><input data-sname="${s.id}" value="${esc(s.name)}" maxlength="60" aria-label="Name"><strong>${amt(num(s.cents))}</strong></div><p class="hint">${s.changed ? `Bisher ${amt(num(s.old))}. Übernehmen ändert den Betrag.` : esc([rhythmText(s), s.n > 1 ? s.n + ' × gefunden' : 'erst 1 × gefunden', s.vary ? 'Betrag schwankt, mittlerer Wert' : '', s.why].filter(Boolean).join(', '))}${s.rise && !s.changed ? `, vorher ${amt(num(s.rise.cents))}` : ''}</p><div class="found-actions">${s.known ? '' : `<select data-stype="${s.id}" aria-label="Art">${opt(s.type === 'in' ? [['in', 'Einkunft']] : [['fix', 'Fixkosten'], ['abo', 'Abo'], ['save', 'Ansparung']], s.type)}</select>`}<button type="button" data-act="pickYes" data-arg="${s.id}" aria-pressed="${s.pick === 'yes'}">Annehmen</button><button type="button" data-act="pickNo" data-arg="${s.id}" aria-pressed="${s.pick === 'no'}">Ablehnen</button></div></article>`).join('')}
+      ${fresh.map((s) => `<article class="found ${s.type}${s.pick === 'no' ? ' no' : ''}"><div class="found-top"><input data-sname="${s.id}" value="${esc(s.name)}" maxlength="60" aria-label="Name"><strong>${amt(num(s.cents))}</strong></div>${refLine(s)}<p class="hint">${s.changed ? `Bisher ${amt(num(s.old))}. Übernehmen ändert den Betrag.` : esc([rhythmText(s), s.n > 1 ? s.n + ' × gefunden' : 'erst 1 × gefunden', s.vary ? 'Betrag schwankt, mittlerer Wert' : '', s.split ? 'an ' + s.rowsName : '', /^Betreff/.test(s.why || '') ? '' : s.why].filter(Boolean).join(', '))}${s.rise && !s.changed ? `, vorher ${amt(num(s.rise.cents))}` : ''}</p>${proof(s)}<div class="found-actions">${s.known ? '' : `<select data-stype="${s.id}" aria-label="Art">${opt(s.type === 'in' ? [['in', 'Einkunft']] : [['fix', 'Fixkosten'], ['abo', 'Abo'], ['save', 'Ansparung']], s.type)}</select>`}<button type="button" data-act="pickYes" data-arg="${s.id}" aria-pressed="${s.pick === 'yes'}">Annehmen</button><button type="button" data-act="pickNo" data-arg="${s.id}" aria-pressed="${s.pick === 'no'}">Ablehnen</button></div></article>`).join('')}
       ${known ? `<p class="hint">${known === 1 ? '1 Posten steht' : known + ' Posten stehen'} schon unverändert auf deinem Bon.</p>` : ''}
       <div class="tear"></div>
       <h3 class="band in">Monate für den Rückblick</h3>
@@ -237,15 +240,16 @@ const UI = (() => {
   const importLabel = () => { const a = I.found.filter((s) => s.pick === 'yes').length, b = I.pickMonths.size; return a + b ? 'Übernehmen: ' + [a && (a === 1 ? '1 Posten' : a + ' Posten'), b && (b === 1 ? '1 Monat' : b + ' Monate')].filter(Boolean).join(', ') : 'Nur Markierungen merken'; };
   const importDone = async () => {
     DB.mappings[I.src.sign] = I.src.map;
-    I.transfers.forEach((t) => { if (t.on) DB.rules[t.key] = { type: 'save', name: t.name }; else if (t.why || DB.rules[t.key]) DB.rules[t.key] = { type: 'none', name: t.name }; });
+    I.transfers.forEach((t) => { const name = t.split && t.ref ? t.name + ': ' + t.ref : t.name; if (t.on) Bank.setRule(DB.rules, t.key, { type: 'save', name }); else if (t.why || DB.rules[t.key]) Bank.setRule(DB.rules, t.key, { type: 'none', name }); });
     I.found.forEach((s) => {
       if (s.pick === 'no') { if (!s.known) DB.ignored.push(s.key + '|' + s.type); return; }
       const old = DB.items.find((x) => x.id === s.known);
       if (old && !old.key) old.key = s.key;
+      if (old && !old.sig) Object.assign(old, { sig: s.sig, ref: s.ref });
       if (s.pick !== 'yes') return;
       if (old) { old.history = [...old.history, { date: s.rise ? s.rise.date : s.last, cents: old.cents }]; old.cents = s.cents; return; }
-      const x = cleanItem({ type: s.type, name: s.name, cents: s.cents, every: s.every, unit: s.unit, next: s.next, cat: knownCat(s.type, s.cat), key: s.key, history: s.rise ? [s.rise] : [] });
-      if (x) { DB.items.push(x); DB.rules[s.key] = { type: s.type, name: x.name }; }
+      const x = cleanItem({ type: s.type, name: s.name, cents: s.cents, every: s.every, unit: s.unit, next: s.next, cat: knownCat(s.type, s.cat), key: s.key, sig: s.sig, ref: s.ref, history: s.rise ? [s.rise] : [] });
+      if (x) { DB.items.push(x); Bank.setRule(DB.rules, s.key, { type: s.type, name: x.name }); }
     });
     I.pickMonths.forEach((k) => { DB.months[k] = I.months[k]; });
     const text = importLabel().replace('Übernehmen: ', ''), jump = I.pickMonths.size && !I.found.some((s) => s.pick === 'yes');

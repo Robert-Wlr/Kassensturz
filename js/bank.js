@@ -92,9 +92,13 @@ const Bank = (() => {
       const payee = String((c > 0 && at(r, 'payer')) || at(r, 'payee') || '');
       const row = { date: d, cents: c, payee, purpose: String(at(r, 'purpose')), kind: norm(at(r, 'kind')) };
       Object.assign(row, whoIs(row));
+      row.base = row.key;
+      row.text = subject(row);
+      row.sig = signature(row);
       list.push(row);
     });
     list.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+    splitBySubject(list);
     return { rows: list, bad };
   };
 
@@ -122,6 +126,59 @@ const Bank = (() => {
     return { name: nice, key: key || norm(nice) };
   };
 
+  /* ---------- Betreff ---------- */
+  const FILL = new Set('ihr ihre ihren vom von der die das den des dem fuer und oder nr no bei an am im in zu zum zur mit per ref referenz sagt danke vielen dank uhr um'.split(' '));
+  const MONTH = /^(jan(uar)?|feb(ruar)?|maerz|mrz|apr(il)?|mai|juni?|juli?|aug(ust)?|sept?(ember)?|okt(ober)?|nov(ember)?|dez(ember)?)$/;
+  const bare = (w) => norm(w).replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
+  // Lange Kennungen, die nur Maschinen etwas sagen: Buchungsnummern, IBAN, Mandate
+  const machine = (w) => { const b = bare(w); return !b || (/\d/.test(b) && b.replace(/[^a-z0-9]/g, '').length > 11) || /^\d+(-\d+)+$/.test(b) && b.length > 10; };
+  const when = (w) => /^\d{1,2}[.:]\d{1,2}([.:]\d{0,4})?$/.test(bare(w)) || /^(19|20)\d\d([-/.]\d\d)*$/.test(bare(w));
+  // Lesbarer Teil des Verwendungszwecks, ohne Bank-Kürzel und Kennungen
+  const subject = (row) => {
+    let t = row.purpose.replace(/\s+/g, ' ').trim();
+    if (isCard(row)) {
+      // Laden/Straße/Ort/Land, danach nur noch Technik
+      const parts = t.split('/').map((p) => p.trim()), end = parts.findIndex((p, i) => i && (/^(DE|DEU|[A-Z]{2,3})(\s|$)/.test(p) || /^\d/.test(p)));
+      const use = (end > 0 ? parts.slice(0, end) : parts.slice(0, 2)).map((p) => p.replace(/\.[A-Z0-9]{6,}$/, '').replace(/\s+-\s+\S*$/, ''));
+      return [...new Set([use[0], use.length > 1 ? use[use.length - 1] : ''])].filter(Boolean).map(tidy).join(', ');
+    }
+    t = t.replace(/\bSVWZ\s*[+:]\s*/gi, ' ').replace(/\b(EREF|KREF|MREF|CRED|DEBT|ABWA|ABWE|IBAN|BIC)\s*[+:].*?(?=\b(?:EREF|KREF|MREF|CRED|DEBT|ABWA|ABWE|IBAN|BIC|SVWZ)\s*[+:]|$)/gi, ' ');
+    t = t.replace(/\d*\/?PP\.\d+\.PP\s*\/?\s*\.?/gi, ' ');
+    const shop = /^\W*(.+?)\s*,\s*Ihr(?:en)? Eink(?:auf|äufe) bei\s+(.+)$/i.exec(t);
+    if (shop) t = shop[1];
+    const words = t.split(' ').filter((w) => w && !machine(w) && /[\p{L}\d]/u.test(w));
+    while (words.length && (FILL.has(bare(words[words.length - 1])) || when(words[words.length - 1]))) words.pop();
+    return words.join(' ').replace(/^[^\p{L}\d]+/u, '').replace(/[\s,;:/-]+$/, '');
+  };
+  // Kern des Betreffs, der von Monat zu Monat gleich bleibt. Daran erkennt die App Zahlungen beim nächsten Einlesen wieder.
+  const signature = (row) => isCard(row) ? '' : row.text.split(/[\s,/]+/).map(bare).filter((w) => w.length > 1 && !/\d/.test(w) && !MONTH.test(w) && !FILL.has(w)).slice(0, 4).join(' ');
+  // Derselbe Empfänger, aber verschiedene wiederkehrende Betreffs: als eigene Zahlungen führen
+  const splitBySubject = (rows) => groupBy(rows.filter((r) => !isCard(r)), (r) => (r.cents > 0 ? '+' : '-') + r.base).forEach((list) => {
+    const parts = [...groupBy(list.filter((r) => r.sig), (r) => r.sig).values()].filter((g) => g.length > 1);
+    if (parts.length < 2 || rhythmOf(list.map((r) => r.date))) return;
+    parts.forEach((g) => g.forEach((r) => { r.key = r.base + '#' + r.sig; }));
+  });
+  const ruleFor = (row, rules) => rules[row.base + '#' + row.sig] || rules[row.base];
+  const setRule = (rules, key, value) => {
+    if (!key.includes('#')) Object.keys(rules).forEach((k) => { if (k.startsWith(key + '#')) delete rules[k]; });
+    rules[key] = value;
+  };
+  // Was in (fast) allen Buchungen gleich ist. Gibt es nichts Gemeinsames, die verschiedenen Betreffs nebeneinander.
+  const commonText = (list) => {
+    const last = list[list.length - 1], cut = (s) => s.length > 90 ? s.slice(0, 88).replace(/\s+\S*$/, '') + ' …' : s;
+    if (list.length === 1) return cut(last.text);
+    const sets = list.map((r) => new Set(r.text.split(' ').map(bare))), need = list.length < 5 ? list.length : Math.ceil(list.length * 0.8);
+    const words = last.text.split(' ').filter((w) => bare(w) && !when(w) && sets.filter((s) => s.has(bare(w))).length >= need);
+    while (words.length && FILL.has(bare(words[words.length - 1]))) words.pop();
+    if (words.some((w) => !FILL.has(bare(w)) && /[a-z]{3}/.test(bare(w)))) return cut(words.join(' ').replace(/[\s,;:/-]+$/, ''));
+    const all = [...groupBy([...list].reverse().filter((r) => r.text), (r) => r.sig || norm(r.text)).values()].map((g) => g[0].text);
+    return cut(all.slice(0, 3).join(' · ') + (all.length > 3 ? ' · …' : ''));
+  };
+  const about = (list) => {
+    const last = list[list.length - 1], text = commonText(list);
+    return { base: last.base, sig: last.sig, split: last.key !== last.base, rowsName: last.name, ref: norm(text) === norm(last.name) ? '' : text, rows: list.slice(-6).reverse().map((r) => ({ date: r.date, cents: r.cents, text: r.text })) };
+  };
+
   /* ---------- Was ist es? ---------- */
   const SAVE_AT = /trade republic|scalable|comdirect|flatex|degiro|consors|smartbroker|finanzen ?net zero|justtrade|union investment|deka(bank|\b)|fondsdepot|ebase|\bfnz\b|fil fonds|dws\b|allianz global invest|vanguard|ishares|growney|quirion|visualvest|oskar|whitebox|raisin|weltsparen|bitpanda|coinbase|interactive brokers|bausparkasse|\blbs\b|schwaebisch hall|wuestenrot|\bbhw\b|metallrente|riester/;
   const SAVE_TEXT = /\b(sparplan|sparrate|sparen|spareinlage|sparbuch|sparkonto|sparziel|ansparung|ansparen|etf|depot|wertpapier\w*|wp-kauf|fondssparen|fonds|tagesgeld|festgeld|geldmarkt|ruecklagen?|notgroschen|bausparen|bausparvertrag|altersvorsorge|vermoegenswirksam\w*|vl)\b/;
@@ -141,7 +198,7 @@ const Bank = (() => {
   const ABO = /netflix|spotify|disney|dazn|\bwow\b|sky\b|joyn|rtl\+|audible|kindle unlimited|prime (video|mitglied)|amazon prime|youtube|apple services|apple\.com|icloud|google one|microsoft|office 365|adobe|canva|openai|chatgpt|claude|anthropic|dropbox|notion|strava|komoot|zwift|fitness|gym|mcfit|urban sports|wellpass|zeitung|verlag|zeit\b|spiegel|abo\b|abonnement|mitglied|patreon|steady|playstation|nintendo|xbox|deezer|tidal|readly|blinkist|babbel|duolingo|adac/;
   const FIX = [['Wohnen', /miete|wohnung|hausverwaltung|hausgeld|nebenkosten|immobilien|wohnbau/], ['Energie', /strom|\bgas\b|stadtwerke|enbw|vattenfall|e\.?on\b|energie|yello|fernwaerme/], ['Versicherung', /versicher|allianz|huk|axa|ergo|debeka|barmenia|wgv|generali|signal iduna|krankenkasse|haftpflicht/], ['Internet und Telefon', /telekom|vodafone|telefonica|\bo2\b|1&1|congstar|mobilfunk|freenet|internet/], ['Mobilität', /kfz|deutschlandticket|vvs|\bssb\b|bahn|tuev|leasing|stellplatz|garage/], ['Rate oder Kredit', /kredit|darlehen|tilgung|\brate\b|finanzierung|klarna/], ['Steuern und Gebühren', /finanzamt|bundeskasse|rundfunk|beitragsservice|stadt |landratsamt|entgelt|kontofuehrung/], ['Spende', /spende|unicef|aerzte ohne|greenpeace|\bdrk\b|caritas/]];
   const classify = (row, rules) => {
-    const rule = rules[row.key];
+    const rule = ruleFor(row, rules);
     if (rule && TYPES[rule.type] && (row.cents > 0) === (rule.type === 'in')) return { type: rule.type, why: 'von dir gelernt', learned: true };
     if (row.cents > 0) return { type: 'in', cat: /gehalt|lohn|bezuege|besoldung|landesamt fuer besoldung|lbv/.test(norm(row.purpose + ' ' + row.payee + ' ' + row.kind)) ? 'Gehalt' : /kindergeld|familienkasse|rente/.test(norm(row.purpose + ' ' + row.payee)) ? 'Familie und Staat' : '' };
     const why = !(rule && rule.type === 'none') && saveReason(row);
@@ -175,7 +232,7 @@ const Bank = (() => {
       const jump = vary ? abs.findIndex((c, i) => i && !near(c, abs[i - 1], 0.01)) : -1;
       const step = jump > 0 && abs.slice(0, jump).every((c) => near(c, abs[0], 0.01)) && abs.slice(jump).every((c) => near(c, abs[jump], 0.01));
       const sorted = [...abs].sort((a, b) => a - b);
-      const s = { id: newId(), key: last.key, name: last.name, ...kind, cents: vary && !step ? sorted[Math.floor(sorted.length / 2)] : abs[abs.length - 1], ...rhythm, conf, n: list.length, first: first.date, last: last.date, vary: vary && !step, rise: step ? { cents: abs[0], date: list[jump].date } : null };
+      const s = { id: newId(), key: last.key, ...about(list), name: last.key !== last.base ? tidy(commonText(list)) : last.name, ...kind, cents: vary && !step ? sorted[Math.floor(sorted.length / 2)] : abs[abs.length - 1], ...rhythm, conf, n: list.length, first: first.date, last: last.date, vary: vary && !step, rise: step ? { cents: abs[0], date: list[jump].date } : null };
       let next = last.date;
       while (next < today()) next = rhythm.unit === 'w' ? fromDay(toDay(next) + rhythm.every * 7) : addMonths(next, rhythm.every);
       s.next = next;
@@ -195,16 +252,22 @@ const Bank = (() => {
       groups.forEach((g) => { const r = rhythmOf(g.map((x) => x.date)); if (r && (g.length >= 3 || (!card && list.length <= 6))) { any = true; add(g, r, g.length >= 3 ? 'sicher' : 'vermutlich'); } });
       if (any) return;
       // Nur einmal gesehen, aber der Text spricht für etwas Regelmäßiges
-      const r = list[list.length - 1], text = norm(r.name + ' ' + r.purpose), k = classify(r, db.rules);
+      if (list.length > 4) return;
+      groupBy(list, (x) => x.sig).forEach((few) => {
+      const r = few[few.length - 1], text = norm(r.name + ' ' + r.purpose), k = classify(r, db.rules);
       const typical = /dauerauftrag|gehalt|lohn|bezuege/.test(r.kind + ' ' + text) || (r.cents < 0 && ((ABO.test(text) && !/tvod|leih/.test(text)) || k.type === 'save' || (!card && k.cat && k.cat !== 'Mobilität')));
-      if (!typical || list.length > 2) return;
+      if (!typical || few.length > 2) return;
       // Lange her und typisch jährlich, z. B. eine Versicherung: als Jahreszahlung vorschlagen
       const old = toDay(rows[rows.length - 1].date) - toDay(r.date) > 45;
       if (!old || ['Versicherung', 'Steuern und Gebühren'].includes(k.cat)) add([r], { every: old ? 12 : 1, unit: 'm' }, 'offen');
+      });
     });
-    return out.filter((s) => !db.ignored.includes(s.key + '|' + s.type)).map((s) => {
-      const same = db.items.filter((x) => (x.key && x.key === s.key) || norm(x.name) === norm(s.name) || (norm(x.name).length > 3 && norm(s.name).includes(norm(x.name)))).filter((x) => (x.type === 'in') === (s.type === 'in'));
-      const x = same.find((i) => near(i.cents, s.cents, 0.01)) || same[0];
+    const twins = (s) => out.filter((o) => o.base === s.base && (o.type === 'in') === (s.type === 'in')).length > 1;
+    return out.filter((s) => !db.ignored.includes(s.key + '|' + s.type) && !(s.split && db.ignored.includes(s.base + '|' + s.type))).map((s) => {
+      const same = db.items.filter((x) => (x.key && (x.key === s.key || x.key.split('#')[0] === s.base)) || norm(x.name) === norm(s.name) || (norm(x.name).length > 3 && norm(s.name).includes(norm(x.name)))).filter((x) => (x.type === 'in') === (s.type === 'in'));
+      // Erst gleicher Betreff, dann gleicher Betrag. Hat der Empfänger mehrere Zahlungen, reicht der Name allein nicht.
+      const byRef = s.sig && same.find((i) => i.key === s.base + '#' + s.sig || (i.sig && i.sig === s.sig && i.key.split('#')[0] === s.base));
+      const x = byRef || same.find((i) => near(i.cents, s.cents, 0.01)) || (twins(s) ? undefined : same.find((i) => !i.sig || !s.sig || i.sig === s.sig) || same[0]);
       return { ...s, known: x ? x.id : '', changed: !!x && !s.vary && !near(x.cents, s.cents, 0.01), old: x ? x.cents : 0, isRent: !!x && s.vary };
     }).sort((a, b) => ['in', 'save', 'fix', 'abo'].indexOf(a.type) - ['in', 'save', 'fix', 'abo'].indexOf(b.type) || b.cents - a.cents);
   };
@@ -213,13 +276,13 @@ const Bank = (() => {
   const transfers = (rows, rules) => {
     const list = [];
     groupBy(rows.filter((r) => !isCard(r)), (r) => r.key).forEach((g, key) => {
-      const sum = g.reduce((t, r) => t + r.cents, 0), rule = rules[key], hit = g.find((r) => saveReason(r));
+      const sum = g.reduce((t, r) => t + r.cents, 0), rule = ruleFor(g[g.length - 1], rules), hit = g.find((r) => saveReason(r));
       const manual = g.some((r) => /ueberweisung|dauerauftrag|umbuchung|uebertrag/.test(r.kind));
       if (!rule && !hit && !manual) return;
       if (rule && rule.type !== 'save' && rule.type !== 'none') return;
       // Reine Gutschriften sind nur dann Rückbuchungen vom Sparkonto, wenn du das selbst markierst
       const on = rule ? rule.type === 'save' : !!hit && g.some((r) => r.cents < 0);
-      list.push({ key, name: g[g.length - 1].name, cents: -sum, n: g.length, on, first: on, why: rule ? 'von dir gelernt' : hit ? saveReason(hit) : '' });
+      list.push({ key, ...about(g), name: g[g.length - 1].name, cents: -sum, n: g.length, on, first: on, why: rule ? 'von dir gelernt' : hit ? saveReason(hit) : '' });
     });
     return list.sort((a, b) => (b.on - a.on) || Math.abs(b.cents) - Math.abs(a.cents));
   };
@@ -239,5 +302,5 @@ const Bank = (() => {
     if (toDay(end) - toDay(last) > 3 || last.slice(0, 7) === thisMonth()) months[last.slice(0, 7)].partial = true;
     return months;
   };
-  return { read, rowsOf, find, transfers, monthly, FIELDS, whoIs, classify, cents, day, parseCsv, guess };
+  return { setRule, read, rowsOf, find, transfers, monthly, FIELDS, whoIs, classify, cents, day, parseCsv, guess };
 })();

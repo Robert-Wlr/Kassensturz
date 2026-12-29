@@ -78,7 +78,7 @@ const cleanItem = (x) => {
     mail: x.mail === true, trial: date(x.trial), checked: date(x.checked) || today(), seen: date(x.seen),
     goal: whole(x.goal, 0, 1e11, 0), saved: whole(x.saved, 0, 1e11, 0),
     history: (Array.isArray(x.history) ? x.history : []).filter((h) => h && isDate(h.date) && Number.isInteger(h.cents)).slice(-20).map((h) => ({ date: h.date, cents: h.cents })),
-    key: typeof x.key === 'string' ? x.key.slice(0, 80) : '',
+    key: typeof x.key === 'string' ? x.key.slice(0, 160) : '', sig: typeof x.sig === 'string' ? x.sig.slice(0, 80) : '', ref: typeof x.ref === 'string' ? x.ref.slice(0, 100) : '',
     // Aussehen aus Abostapel: wird hier nicht gezeigt, geht beim Austausch aber nicht verloren
     look: x.look && typeof x.look === 'object' ? { custom: x.look.custom, ownColor: x.look.ownColor, useBrand: x.look.useBrand, brand: x.look.brand, image: x.look.image, web: x.look.web, start: x.look.start, term: x.look.term } : null
   };
@@ -90,7 +90,7 @@ const cleanDb = (d) => {
   const seen = new Set();
   out.items = (Array.isArray(d.items) ? d.items : []).map(cleanItem).filter((x) => x && !seen.has(x.id) && seen.add(x.id));
   Object.entries(d.months || {}).forEach(([k, m]) => { const c = isMonth(k) && cleanMonth(m); if (c) out.months[k] = c; });
-  Object.entries(d.rules || {}).forEach(([k, r]) => { if (r && (TYPES[r.type] || r.type === 'none')) out.rules[k.slice(0, 80)] = { type: r.type, name: String(r.name || k).slice(0, 60) }; });
+  Object.entries(d.rules || {}).forEach(([k, r]) => { if (r && (TYPES[r.type] || r.type === 'none')) out.rules[k.slice(0, 160)] = { type: r.type, name: String(r.name || k).slice(0, 120) }; });
   out.ignored = (Array.isArray(d.ignored) ? d.ignored : []).filter((k) => typeof k === 'string').slice(-500);
   Object.entries(d.mappings || {}).forEach(([k, m]) => { if (m && typeof m === 'object') out.mappings[k] = Object.fromEntries(Object.entries(m).filter(([, v]) => Number.isInteger(v))); });
   Object.keys(TYPES).forEach((t) => {
