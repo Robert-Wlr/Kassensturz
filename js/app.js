@@ -62,6 +62,31 @@ const UI = (() => {
     ['left', 'right'].forEach((id) => { $(id).innerHTML = ''; });
     drawGate();
   };
+  // Abmelden: Eingaben sichern, Speicherstand nachlesen, mit Dropbox abgleichen und erst dann abschließen
+  let leaving = false;
+  const stored = async () => {
+    try { await Vault.save(DB); return JSON.stringify(await Vault.peek(Vault.parse(Vault.text()))) === JSON.stringify(DB); } catch { return false; }
+  };
+  const logout = async () => {
+    if (demo || leaving || !Vault.isOpen()) return;
+    leaving = true; $('logout').disabled = true;
+    const stay = 'Angemeldet bleiben', again = { label: 'Noch einmal versuchen', run: () => logout() }, anyway = { label: 'Trotzdem abmelden', run: () => lock() };
+    try {
+      toast(Cloud.on() ? 'Speichern und Dropbox werden geprüft …' : 'Speichern wird geprüft …');
+      if (!await stored()) { toast(''); return ask('Nicht gespeichert', 'Deine letzten Änderungen ließen sich auf diesem Gerät nicht speichern. Wenn du dich jetzt abmeldest, gehen sie verloren.', [again, anyway], stay); }
+      const cloud = Cloud.on(), safe = !cloud || await Cloud.settle();
+      if (!Vault.isOpen()) return;
+      // Dropbox hat etwas gefragt oder es wurde inzwischen weitergearbeitet: angemeldet bleiben
+      if (busy()) return toast('');
+      if (!safe) { toast(''); return ask('Noch nicht in Dropbox', 'Auf diesem Gerät ist alles gespeichert, aber der Abgleich mit Dropbox hat nicht geklappt. Er wird nachgeholt, sobald du Kassensturz hier wieder öffnest.\n\n' + Cloud.status(), [again, anyway], stay); }
+      lock();
+      toast(cloud ? 'Abgemeldet. Alles ist gespeichert, auch in Dropbox.' : 'Abgemeldet. Auf diesem Gerät ist alles gespeichert.');
+    } finally { leaving = false; $('logout').disabled = false; }
+  };
+  const askLogout = () => {
+    if (F && stateOf(F) !== before) return ask('Eingaben noch speichern?', 'Du hast einen Posten offen, der noch nicht gespeichert ist.', [{ label: 'Speichern und abmelden', run: async () => { await saveForm(); if (!F) logout(); } }, { label: 'Verwerfen und abmelden', run: () => { F = null; leave(); logout(); } }], 'Weiter bearbeiten');
+    guard(() => { F = I = null; if (view !== 'bon') leave(); logout(); });
+  };
   const touch = () => { clearTimeout(idle); if (!demo && Vault.isOpen() && DB.lock) idle = setTimeout(lock, DB.lock * 60000); };
   const newPassword = () => {
     const a = $('pw1').value;
@@ -321,11 +346,13 @@ const UI = (() => {
   };
 
   /* ---------- Einstellungen ---------- */
+  const LOOK = () => `<div class="tear"></div><h3>Darstellung</h3>${field('Hell oder dunkel', `<select data-set="look" id="look">${opt([['', 'wie auf dem Gerät eingestellt'], ['hell', 'immer hell'], ['dunkel', 'immer dunkel']], Look.get())}</select>`)}`;
   const drawMore = () => {
     const rules = Object.entries(DB.rules).filter(([, r]) => r.type === 'save' || r.type === 'none');
     const block = (title, body) => `<div class="tear"></div><h3>${title}</h3>${body}`;
     return `<div class="paper"><div class="sheet">${head('Einstellungen und Daten')}
-      ${demo ? '<p>Du siehst gerade die Demo. Dropbox, Passwort und Passkey stehen bereit, sobald du deinen eigenen Kassensturz anlegst.</p><button type="button" class="primary" data-act="leaveDemo">Eigene Daten eingeben</button>' : `<button type="button" class="outline" data-act="lock">Jetzt sperren</button>
+      ${demo ? '<p>Du siehst gerade die Demo. Dropbox, Passwort und Passkey stehen bereit, sobald du deinen eigenen Kassensturz anlegst.</p><button type="button" class="primary" data-act="leaveDemo">Eigene Daten eingeben</button>' + LOOK() : `<button type="button" class="outline" data-act="logout">Abmelden</button><p class="hint">Prüft vorher, ob alles gespeichert ist${Cloud.on() ? ', auch in Dropbox' : ''}.</p>
+      ${LOOK()}
       ${block('Dropbox', `<p id="cloud-text" class="hint">${esc(Cloud.status())}</p><p id="cloud-last" class="last">${esc(Cloud.last())}</p>${!Cloud.ready() ? '' : !Cloud.on() || Cloud.needLogin() ? `<button type="button" class="primary" data-act="cloudConnect">${Cloud.needLogin() ? 'Neu anmelden' : 'Mit Dropbox verbinden'}</button>` : '<button type="button" class="outline" data-act="cloudSync">Jetzt abgleichen</button>'}${Cloud.on() ? '<button type="button" class="text" data-act="cloudOff">Verbindung trennen</button>' : ''}`)}
       ${block('Sicherheit', `${field('Automatisch sperren', `<select data-set="lock">${opt([[1, 'nach 1 Minute'], [5, 'nach 5 Minuten'], [15, 'nach 15 Minuten'], [60, 'nach 1 Stunde'], [0, 'nie, nur beim Schließen']], DB.lock)}</select>`)}<div id="bio">${Vault.hasPasskey() ? '<p class="hint">Gesicht oder Finger ist auf diesem Gerät eingerichtet.</p><button type="button" class="text" data-act="bioOff">Auf diesem Gerät entfernen</button>' : '<button type="button" class="outline" data-act="bioAdd">Gesicht oder Finger einrichten</button>'}</div>
         <details class="card"><summary><span>Passwort ändern</span></summary><div class="card-body"><form data-form="password">${pw('pw0', 'Bisheriges Passwort', 'current-password')}${pw('pw1', 'Neues Passwort', 'new-password')}${pw('pw2', 'Noch einmal', 'new-password')}<p id="gate-note" class="error" role="alert" hidden></p><button class="primary">Passwort ändern</button></form></div></details>
@@ -392,6 +419,7 @@ const UI = (() => {
     $('app').hidden = false;
     $('app').dataset.view = view;
     $('demo-bar').hidden = !demo;
+    $('logout').hidden = demo;
     [['nav-bon', view === 'bon'], ['nav-jahr', view === 'jahr' || view === 'monat']].forEach(([id, on]) => { if (on) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current'); });
     drawBon();
     drawPanel();
@@ -458,7 +486,7 @@ const UI = (() => {
     pickYes: (a) => { const s = I.found.find((x) => x.id === a); s.pick = s.pick === 'yes' ? '' : 'yes'; s.touched = true; drawPanel(); },
     pickNo: (a) => { const s = I.found.find((x) => x.id === a); s.pick = s.pick === 'no' ? '' : 'no'; s.touched = true; drawPanel(); },
     importDone, importStop: () => { I = null; drawPanel(); },
-    lock, demo: () => { DB = Demo.db(); demo = true; gate = ''; note = ''; view = 'bon'; ym = thisMonth(); year = ''; draw(true); },
+    logout: askLogout, demo: () => { DB = Demo.db(); demo = true; gate = ''; note = ''; view = 'bon'; ym = thisMonth(); year = ''; draw(true); },
     leaveDemo: () => { demo = false; DB = cleanDb(null); F = I = null; whatIf = false; off.clear(); view = 'bon'; gate = Vault.exists() ? '' : 'new'; drawGate(); },
     gate: (a) => { gate = a; note = ''; drawGate(); },
     copyCode: async () => { try { await navigator.clipboard.writeText(pendingCode); toast('Kopiert.'); } catch { toast('Kopieren geht hier nicht. Schreib den Code bitte ab.'); } },
@@ -529,6 +557,7 @@ const UI = (() => {
       if (CATS[type].includes(old)) DB.catAlias[type + '|' + old] = name;
       if (await commit()) toast('Umbenannt in ' + name + '.');
     }
+    else if (d.set === 'look') { Look.set(el.value); }
     else if (d.set === 'lock') { DB.lock = Number(el.value); await commit(); touch(); }
     else if (el.id === 'file' && el.files[0]) takeFile(el.files[0]);
   });

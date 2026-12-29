@@ -12,6 +12,7 @@ https://robert-wlr.github.io/Kassensturz/ · [Alles auf einen Blick](https://rob
 - **Was wäre, wenn:** Posten wegdenken und sehen, was mehr übrig bliebe
 - **Bankdatei einlesen:** CSV oder Excel. Die App erkennt regelmäßige Zahlungen, schlägt sie vor und merkt sich, was Ansparungen sind. Der Betreff wird gekürzt angezeigt und hilft, mehrere Zahlungen an denselben Empfänger zu trennen.
 - **Rückblick:** Was pro Monat und Jahr wirklich übrig blieb
+- **Hell und dunkel:** folgt dem Gerät oder wird in den Einstellungen fest gewählt
 - **Austausch mit [Abostapel](https://github.com/Robert-Wlr/Abostapel)** in beide Richtungen
 
 ## Datenschutz
@@ -29,6 +30,10 @@ https://robert-wlr.github.io/Kassensturz/ · [Alles auf einen Blick](https://rob
 2. **Permissions:** `files.content.write` und `files.content.read` anhaken, **Submit**
 3. **Settings → Redirect URIs:** `https://robert-wlr.github.io/Kassensturz/` eintragen, **Add**
 4. Den **App key** in `config.js` eintragen. Das App secret wird nicht gebraucht.
+
+## Abmelden
+
+Der Knopf oben rechts speichert offene Eingaben auf Wunsch, liest den Speicherstand zur Kontrolle nach, gleicht mit Dropbox ab und verschließt dann alles. Klappt etwas davon nicht, bleibst du angemeldet und entscheidest selbst.
 
 ## Mehrere Geräte
 

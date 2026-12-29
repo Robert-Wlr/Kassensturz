@@ -12,6 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/app-180.png">
+  <script src="js/look.js"></script>
   <link rel="stylesheet" href="style.css">
   <script src="config.js" defer></script>
   <script src="js/basis.js" defer></script>
@@ -32,6 +33,7 @@
       <h1>Kassensturz</h1>
       <button type="button" class="icon" id="eye" data-act="discreet" aria-label="Beträge verbergen" aria-pressed="false"></button>
       <button type="button" class="icon" data-act="go" data-arg="mehr" aria-label="Einstellungen und Daten"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M3 7h10M19 7h2M3 17h2M11 17h10"></path><rect x="13" y="4" width="6" height="6"></rect><rect x="5" y="14" width="6" height="6"></rect></svg><span id="cloud-dot" class="dot" hidden></span></button>
+      <button type="button" class="icon" id="logout" data-act="logout" aria-label="Abmelden" title="Abmelden"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M10 4H4v16h6M10 12h10M16 7.500l4.500 4.500-4.500 4.500"></path></svg></button>
     </header>
     <div id="demo-bar" class="demo-bar" hidden><span>Demo</span><button type="button" data-act="leaveDemo">Eigene Daten eingeben</button></div>
     <div class="stage">

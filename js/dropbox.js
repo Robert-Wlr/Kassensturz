@@ -27,8 +27,10 @@ const Cloud = (() => {
     write(PKCE, { verifier, state });
     location.href = 'https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({ client_id: CONFIG.dropboxKey, response_type: 'code', redirect_uri: home(), code_challenge: challenge, code_challenge_method: 'S256', state, token_access_type: 'offline' });
   };
+  // Eine hängende Verbindung darf den Abgleich nicht dauerhaft blockieren
+  const limit = (ms = 20000) => AbortSignal.timeout(ms);
   const askToken = async (fields) => {
-    const res = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', body: new URLSearchParams({ client_id: CONFIG.dropboxKey, ...fields }) });
+    const res = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', signal: limit(), body: new URLSearchParams({ client_id: CONFIG.dropboxKey, ...fields }) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.access_token) throw Object.assign(new Error('login'), { login: res.status >= 400 && res.status < 500 && res.status !== 429 });
     return data;
@@ -68,7 +70,7 @@ const Cloud = (() => {
     return st.at;
   };
   const call = async (url, headers, body) => {
-    const res = await fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + await token(), ...headers }, body });
+    const res = await fetch(url, { method: 'POST', signal: limit(/content\./.test(url) ? 60000 : 20000), headers: { Authorization: 'Bearer ' + await token(), ...headers }, body });
     if (res.status === 409) return null;
     if (!res.ok) {
       const why = await res.text().catch(() => ''), scope = /required[ _]scope\W+([a-z_.]+)/i.exec(why);
@@ -163,11 +165,25 @@ const Cloud = (() => {
     clearTimeout(timer);
     timer = setTimeout(sync, 1500);
   };
+  // Vor dem Abmelden: abgleichen, bis alles oben ist. Liefert true, wenn Dropbox nachweislich den Stand dieses Geräts hat.
+  const settle = async (ms = 15000) => {
+    const end = Date.now() + ms, wait = (t) => new Promise((r) => { setTimeout(r, t); });
+    let asked = false;
+    clearTimeout(timer);
+    while (st && Date.now() < end) {
+      if (busy) { await wait(100); continue; }
+      if (asked && !st.dirty && !error) return true;
+      if (asked && error) return false;
+      asked = true;
+      await Promise.race([sync(), wait(Math.max(0, end - Date.now()))]);
+    }
+    return false;
+  };
   const disconnect = () => { clearTimeout(timer); st = null; error = ''; needLogin = false; save(); store.del(BASE); paint(); };
   // Beim Verlassen der App sofort sichern, falls noch etwas offen ist
   document.addEventListener('visibilitychange', () => { if (!document.hidden || (st && st.dirty)) sync(); });
   window.addEventListener('online', sync);
   // Solange die App offen ist, regelmäßig nachsehen, ob ein anderes Gerät etwas geändert hat
   setInterval(() => { if (!document.hidden && Vault.isOpen() && !needLogin && navigator.onLine !== false) sync('leise'); }, 20000);
-  return { ready, connect, finishLogin, sync, changed, disconnect, status, last, on: () => !!st, needLogin: () => needLogin, alarm: () => !!error, busy: () => busy };
+  return { ready, connect, finishLogin, sync, settle, changed, disconnect, status, last, on: () => !!st, needLogin: () => needLogin, alarm: () => !!error, busy: () => busy };
 })();
