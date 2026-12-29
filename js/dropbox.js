@@ -55,7 +55,7 @@ const Cloud = (() => {
         return 'Aus Dropbox geladen. Öffne ihn mit deinem Passwort.';
       }
       return 'Mit Dropbox verbunden.';
-    } catch (e) { return e.message === 'format' ? 'Die Datei in Dropbox lässt sich nicht lesen.' : 'Die Dropbox-Anmeldung hat nicht geklappt. Versuche es noch einmal.'; }
+    } catch (e) { return e.message === 'scope' ? 'Deiner Dropbox-App fehlen Berechtigungen. Setze im Reiter „Permissions“ die Haken bei files.content.write und files.content.read, drücke „Submit“ und melde dich noch einmal an.' : e.message === 'format' ? 'Die Datei in Dropbox lässt sich nicht lesen.' : 'Die Dropbox-Anmeldung hat nicht geklappt. Versuche es noch einmal.'; }
   };
   const token = async () => {
     if (st.at && Date.now() < st.exp) return st.at;
@@ -66,9 +66,14 @@ const Cloud = (() => {
   };
   const call = async (url, headers, body) => {
     const res = await fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + await token(), ...headers }, body });
-    if (res.status === 401) { const why = await res.text(); st.at = ''; save(); throw new Error(/missing_scope/.test(why) ? 'scope' : '401'); }
     if (res.status === 409) return null;
-    if (!res.ok) throw new Error(String(res.status));
+    if (!res.ok) {
+      const why = await res.text().catch(() => ''), scope = /required[ _]scope\W+([a-z_.]+)/i.exec(why);
+      if (res.status === 401) { st.at = ''; save(); }
+      // Fehlt der Dropbox-App eine Berechtigung, kommt je nach Fall 400 oder 401 zurück
+      if (scope || /missing_scope/.test(why)) throw Object.assign(new Error('scope'), { scope: scope ? scope[1].replace(/\.$/, '') : '' });
+      throw Object.assign(new Error('http'), { status: res.status, why: why.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140) });
+    }
     return res;
   };
   const meta = async () => { const r = await call('https://api.dropboxapi.com/2/files/get_metadata', { 'Content-Type': 'application/json' }, JSON.stringify({ path: CONFIG.dropboxFile })); return r && r.json(); };
@@ -120,7 +125,8 @@ const Cloud = (() => {
     paint();
     try { await syncOnce(); needLogin = false; } catch (e) {
       if (e.login) { needLogin = true; error = 'Deine Dropbox-Anmeldung ist abgelaufen. Auf diesem Gerät ist alles gespeichert.'; }
-      else error = e.message === 'scope' ? 'Der Dropbox-App fehlen Berechtigungen: files.content.read und files.content.write. Setze sie, trenne die Verbindung und melde dich neu an.' : e.message === 'format' ? 'Die Datei in Dropbox lässt sich nicht lesen. Sie wurde nicht verändert.' : e.message === 'voll' ? 'Der Speicher auf diesem Gerät ist voll.' : 'Dropbox ist gerade nicht erreichbar. Auf diesem Gerät ist alles gespeichert.';
+      else if (e.message === 'scope') { needLogin = true; error = 'Deiner Dropbox-App fehlt eine Berechtigung' + (e.scope ? ' (' + e.scope + ')' : '') + '. Setze im Reiter „Permissions“ die Haken bei files.content.write und files.content.read, drücke „Submit“ und tippe dann hier auf „Neu anmelden“. Auf diesem Gerät ist alles gespeichert.'; }
+      else error = e.message === 'http' ? 'Dropbox lehnt die Anfrage ab (Fehler ' + e.status + (e.why ? ': ' + e.why : '') + '). Auf diesem Gerät ist alles gespeichert.' : e.message === 'format' ? 'Die Datei in Dropbox lässt sich nicht lesen. Sie wurde nicht verändert.' : e.message === 'voll' ? 'Der Speicher auf diesem Gerät ist voll.' : 'Dropbox ist gerade nicht erreichbar. Auf diesem Gerät ist alles gespeichert.';
     }
     busy = false;
     paint();
