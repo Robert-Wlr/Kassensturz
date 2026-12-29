@@ -120,8 +120,8 @@ const UI = (() => {
   };
   const drawBon = () => {
     const t = totals(ym, whatIf ? off : undefined), real = totals(ym), notes = whatIf ? [] : watch(), done = DB.items.filter(isOver);
-    // Nur wer dir etwas überweist oder von dir etwas bekommt
-    const owed = DB.people.map((p) => [p, People.net(p, ym)]).filter(([, n]) => n);
+    // Nur Personen, mit denen du etwas verrechnest. Hebt es sich genau auf, steht das statt eines Betrags da.
+    const owed = DB.people.map((p) => [p, People.net(p, ym)]).filter(([p, n]) => n || People.lines(p, ym).length);
     const rate = t.in > 0 ? Math.round(t.save / t.in * 100) : 0, text = num(t.rest);
     $('left').innerHTML = `
       ${(allNotes ? notes : notes.slice(0, 1)).map((n) => `<div class="slip"><p><strong>${esc(n.title)}</strong><br>${amt(n.text)}</p><div>${n.kind === 'person' ? `<button type="button" data-act="go" data-arg="person|${n.id}">Ansehen</button><button type="button" data-act="personAgree" data-arg="${n.id}">Ist abgemacht</button>` : n.kind === 'use' ? `<button type="button" data-act="used" data-arg="${n.id}">Ja, behalten</button><button type="button" data-act="edit" data-arg="${n.id}">Nein, weg damit</button>` : n.kind === 'rise' ? `<button type="button" data-act="seen" data-arg="${n.id}">Verstanden</button><button type="button" data-act="edit" data-arg="${n.id}">Ansehen</button>` : `<button type="button" data-act="edit" data-arg="${n.id}">Ansehen</button>${n.kind === 'end' ? `<a href="${esc(Remind.googleLink(DB.items.find((x) => x.id === n.id)))}" target="_blank" rel="noopener">Google Kalender</a>` : ''}`}</div></div>`).join('')}${notes.length > 1 ? `<button type="button" class="more-notes" data-act="notes">${allNotes ? 'Hinweise einklappen' : notes.length === 2 ? 'Noch 1 Hinweis zeigen' : 'Noch ' + (notes.length - 1) + ' Hinweise zeigen'}</button>` : ''}
@@ -133,7 +133,7 @@ const UI = (() => {
         <div class="total" aria-live="polite"><span>${t.rest < 0 ? 'Fehlt' : 'Bleibt'}</span><strong class="${text.length > 9 ? 'long' : ''}${t.rest < 0 ? ' minus' : ''}">${amt(text)}</strong></div>
         ${whatIf && off.size ? `<p class="center strong">${amt(signed(t.rest - real.rest))} im Monat, ${amt(signed((t.rest - real.rest) * 12))} im Jahr</p>` : ''}
         ${t.save && t.in ? `<p class="line"><span>Sparquote</span><span>${rate} %</span></p>` : ''}
-        ${!whatIf && owed.length ? `<div class="tear"></div><h2 class="band people"><span>Gemeinsame Kosten</span><button type="button" class="band-add" data-act="go" data-arg="personen">verwalten</button></h2><ul>${owed.map(([p, n]) => { return `<li><button type="button" class="row" data-act="go" data-arg="person|${esc(p.id)}"><span class="name">${n < 0 ? 'Du an ' + esc(p.name) : esc(p.name) + ' an dich'}</span><span>${amt(num(Math.abs(n)))}</span></button></li>`; }).join('')}</ul>` : ''}
+        ${!whatIf && owed.length ? `<div class="tear"></div><h2 class="band people"><span>Gemeinsame Kosten</span><button type="button" class="band-add" data-act="go" data-arg="personen">verwalten</button></h2><ul>${owed.map(([p, n]) => { return `<li><button type="button" class="row" data-act="go" data-arg="person|${esc(p.id)}"><span class="name">${n < 0 ? 'Du an ' + esc(p.name) : n ? esc(p.name) + ' an dich' : 'Du und ' + esc(p.name)}</span><span${n ? '' : ' class="soft"'}>${n ? amt(num(Math.abs(n))) : 'gleicht sich aus'}</span></button></li>`; }).join('')}</ul>` : ''}
         ${done.length ? `<p class="line soft"><span>Ausgelaufen</span><span>${done.map((x) => `<button type="button" class="inline" data-act="edit" data-arg="${x.id}">${esc(x.name)}</button>`).join(' ')}</span></p>` : ''}
         ${DB.items.length ? `<button type="button" class="outline" data-act="whatif">${whatIf ? 'Wieder normal zeigen' : 'Was wäre, wenn …'}</button>` : ''}
         <button type="button" class="${DB.items.length ? 'text' : 'primary'}" data-act="go" data-arg="import">Bankdatei einlesen</button>
@@ -391,8 +391,8 @@ const UI = (() => {
     return `<div class="paper"><div class="sheet">${head(p.name)}
       ${p.exact ? `<div class="month"><button type="button" class="step" data-act="month" data-arg="-1" aria-label="Monat zurück">${BACK}</button><span class="month-name">${esc(monthName(ym))}</span><button type="button" class="step flip" data-act="month" data-arg="1" aria-label="Monat vor">${BACK}</button></div>` : ''}
       ${lines.length ? `${lines.map((l) => `<p class="line"><span>${esc(l.x.name)}${l.x.payer === p.id ? ` <small>zahlt ${esc(p.name)}</small>` : ''}</span><span>${amt(num(l.cents))}</span></p>`).join('')}
-      <div class="total"><span>${sum < 0 ? 'Du an ' + esc(p.name) : esc(p.name) + ' an dich'}</span><strong>${amt(num(Math.abs(sum)))}</strong></div>
-      <p class="hint">${p.exact ? 'In diesem Monat.' : 'Jeden Monat gleich, passend für einen Dauerauftrag.'}</p>
+      <div class="total"><span>${sum < 0 ? 'Du an ' + esc(p.name) : sum ? esc(p.name) + ' an dich' : 'Gleicht sich aus'}</span><strong>${amt(num(Math.abs(sum)))}</strong></div>
+      <p class="hint">${!sum ? 'Ihr bezahlt füreinander gleich viel, niemand muss etwas überweisen.' : p.exact ? 'In diesem Monat.' : 'Jeden Monat gleich, passend für einen Dauerauftrag.'}</p>
       ${changed ? `<p class="strong">Bisher abgemacht: ${amt(num(Math.abs(p.agreed.cents)))}, seit ${german(p.agreed.date)}</p>` : p.agreed && !p.exact ? `<p class="hint">So abgemacht am ${german(p.agreed.date)}. Ändert sich ein Posten, bekommst du einen Hinweis.</p>` : ''}
       <div class="stack">${!p.exact && (changed || !p.agreed) ? '<button type="button" class="primary" data-act="personAgree">Betrag ist abgemacht</button>' : ''}<button type="button" class="outline" data-act="personSend">Aufstellung schicken</button></div>` : People.elsewhere(p).length ? `<p>Zwischen euch ist nichts offen. ${esc(p.name)} zahlt an ${esc(People.elsewhere(p).join(', '))}.</p>` : '<p>Hak unten an, welche Kosten ihr euch teilt.</p>'}
       <div class="tear"></div><h3>${esc(p.name)} beteiligt sich an</h3>

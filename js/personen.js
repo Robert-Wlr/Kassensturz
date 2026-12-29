@@ -44,7 +44,7 @@ const People = (() => {
   };
   const letter = (p, ym) => {
     const list = lines(p, ym), sum = net(p, ym), per = p.exact ? 'im ' + monthName(ym) : 'im Monat', row = (l) => l.x.name + (l.cents < 0 ? ' (zahlst du)' : '') + ': ' + num(l.cents) + ' €';
-    return 'Hallo ' + p.name + ',\n\nunsere gemeinsamen Kosten ' + per + ':\n\n' + list.map(row).join('\n') + '\n\n' + (sum >= 0 ? 'Zusammen überweist du mir ' + euro(sum) : 'Zusammen überweise ich dir ' + euro(-sum)) + (p.exact ? '.' : ' ' + per + '.');
+    return 'Hallo ' + p.name + ',\n\nunsere gemeinsamen Kosten ' + per + ':\n\n' + list.map(row).join('\n') + '\n\n' + (!sum ? 'Das gleicht sich genau aus, niemand muss etwas überweisen.' : (sum >= 0 ? 'Zusammen überweist du mir ' + euro(sum) : 'Zusammen überweise ich dir ' + euro(-sum)) + (p.exact ? '.' : ' ' + per + '.'));
   };
   // Gehört eine Buchung aus der Bankdatei zu einer Person, deren Anteil schon verrechnet ist?
   const inBank = (s) => DB.people.find((p) => {
