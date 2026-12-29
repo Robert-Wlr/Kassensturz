@@ -10,7 +10,7 @@ const Demo = (() => {
     // Rückblick für die 12 Monate vor der Musterdatei. Feste Werte, damit die Demo immer gleich aussieht.
     [[21, 34], [34, 40], [-12, 40], [18, 40], [9.500, 40], [-26, 40], [6, 40], [-41, 0], [29, 40], [33, 40], [15, 40], [-8.500, 40]].forEach(([rest, saved], i) => {
       const income = 285000;
-      months[shiftMonth(thisMonth(), -(24 - i))] = { in: income, out: income - Math.round(rest * 1000), saved: saved * 1000, n: 61 + (i * 7) % 23, partial: false, hand: false };
+      months[shiftMonth(thisMonth(), -(24 - i))] = { in: income, out: income - Math.round(rest * 1000), saved: saved * 1000, shared: 66000, n: 61 + (i * 7) % 23, partial: false, hand: false };
     });
     return cleanDb({
       people: [{ id: 'p-alex', name: 'Alex', agreed: { cents: 66000, date: ahead(-60) } }],

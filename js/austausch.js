@@ -20,8 +20,8 @@ const Exchange = (() => {
     })]
   });
   const monthsExcel = () => Xlsx.write({
-    name: 'Rückblick', columns: [[18, 0], [16, 2], [16, 2], [16, 2], [16, 2], [20, 0]], styles: STYLES,
-    rows: [['Monat', 'Eingang', 'Ausgegeben', 'Zurückgelegt', 'Übrig', 'Hinweis'].map((t) => [t, 1]), ...Object.keys(DB.months).sort().map((k) => { const m = DB.months[k]; return [[monthName(k), 0], [m.in / 100, 2], [m.out / 100, 2], [m.saved / 100, 2], [(m.in - m.out) / 100, 2], [m.partial ? 'unvollständig' : '', 0]]; })]
+    name: 'Rückblick', columns: [[18, 0], [16, 2], [16, 2], [34, 2], [16, 2], [16, 2], [20, 0]], styles: STYLES,
+    rows: [['Monat', 'Eingang', 'Ausgegeben', 'Anteil anderer (schon abgezogen)', 'Zurückgelegt', 'Übrig', 'Hinweis'].map((t) => [t, 1]), ...Object.keys(DB.months).sort().map((k) => { const m = DB.months[k]; return [[monthName(k), 0], [m.in / 100, 2], [m.out / 100, 2], [m.shared / 100, 2], [m.saved / 100, 2], [(m.in - m.out) / 100, 2], [m.partial ? 'unvollständig' : '', 0]]; })]
   });
 
   const rhythmFrom = (text) => {

@@ -233,6 +233,7 @@ const UI = (() => {
     I.ok = rows.length > 0;
     if (!I.ok) return;
     I.transfers = Bank.transfers(rows, DB.rules);
+    I.shares = Bank.shares(rows, DB.rules, (row) => !!People.inBank({ name: row.name, type: 'in' }));
     recount();
     I.pickMonths = new Set(Object.keys(I.months).filter((k) => !DB.months[k] ? !I.months[k].partial : I.months[k].n >= DB.months[k].n && !I.months[k].partial));
   };
@@ -240,19 +241,21 @@ const UI = (() => {
     const rules = { ...DB.rules };
     // Nur eigene Entscheidungen gehen als Regel ein, nicht was die App selbst vermutet
     I.transfers.forEach((t) => { if (t.on !== t.first) Bank.setRule(rules, t.key, { type: t.on ? 'save' : 'none' }); });
+    const shared = new Set(I.shares.filter((t) => t.on).map((t) => t.key));
     const kept = new Map((I.found || []).map((s) => [s.key + '|' + s.n + '|' + s.cents, s]));
-    I.found = Bank.find(I.rows, { ...DB, rules }).map((s) => {
+    // Der Anteil anderer ist keine Einkunft und wird deshalb nicht vorgeschlagen
+    I.found = Bank.find(I.rows, { ...DB, rules }).filter((s) => s.known || s.type !== 'in' || !shared.has(s.key)).map((s) => {
       const o = kept.get(s.key + '|' + s.n + '|' + s.cents);
       const person = !s.known && (s.type === 'in' || !s.changed) ? People.inBank(s) : null;
       return { ...s, person: person ? person.name : '', pick: o && o.touched ? o.pick : person ? '' : s.known ? (s.changed ? 'yes' : 'known') : s.conf === 'sicher' ? 'yes' : '', touched: !!(o && o.touched), name: o ? o.name : s.name };
     });
-    I.months = Bank.monthly(I.rows, new Set(I.transfers.filter((t) => t.on).map((t) => t.key)));
+    I.months = Bank.monthly(I.rows, new Set(I.transfers.filter((t) => t.on).map((t) => t.key)), shared);
   };
   const readBank = async (file) => {
     try {
-      const src = await Bank.read(file), saved = DB.mappings[src.sign];
-      if (saved) src.map = { ...saved };
-      I = { src, name: file.name, columns: false };
+      const src = await Bank.read(file), saved = Bank.recall(src, DB.mappings);
+      if (saved) src.map = saved;
+      I = { src, name: file.name, columns: false, recalled: !!saved };
       analyse();
       I.columns = !I.ok;
     } catch (e) { I = null; toast(e.message === 'xls' ? 'Das alte Excel-Format .xls geht nicht. Speichere die Datei als .xlsx oder CSV.' : 'Diese Datei lässt sich nicht lesen. Nimm den CSV- oder Excel-Export deiner Bank.'); }
@@ -261,12 +264,13 @@ const UI = (() => {
   const drawImport = () => {
     if (!I) return `<div class="paper"><div class="sheet">${head('Bankdatei einlesen')}<p>Lade den Umsatz-Export aus deinem Online-Banking, als CSV oder Excel. Am besten über mehrere Monate, dann erkennt die App auch, was sich wiederholt.</p><div class="stack"><button type="button" class="primary" data-act="pick" data-arg="bank">Datei wählen</button>${demo ? '<button type="button" class="outline" data-act="sample">Musterdatei einlesen</button>' : ''}<button type="button" class="text" data-act="saveSample">Musterdatei herunterladen</button></div><p class="hint">Die Datei wird nur auf diesem Gerät gelesen und nicht gespeichert. Behalten werden nur die Posten, die du annimmst, und die Monatssummen.</p></div></div>`;
     const cols = [['', 'nicht vorhanden'], ...I.src.head.map((h, i) => [i, h || 'Spalte ' + (i + 1)])];
-    const mapping = `<details class="card" data-card="cols"${I.columns ? ' open' : ''}><summary><span>Spalten</span><span class="info">${I.ok ? 'erkannt' : 'bitte zuordnen'}</span></summary><div class="card-body">${Object.entries(Bank.FIELDS).map(([k, [label]]) => field(label, `<select data-map="${k}">${opt(cols, I.src.map[k] ?? '')}</select>`)).join('')}<p class="hint">Nötig sind Datum und Betrag (oder Soll und Haben). Empfänger und Verwendungszweck machen die Vorschläge besser. Die Zuordnung merkt sich die App für diese Bank.</p></div></details>`;
+    const mapping = `<details class="card" data-card="cols"${I.columns ? ' open' : ''}><summary><span>Spalten</span><span class="info">${!I.ok ? 'bitte zuordnen' : I.recalled ? 'gemerkt' : 'erkannt'}</span></summary><div class="card-body">${Object.entries(Bank.FIELDS).map(([k, [label]]) => field(label, `<select data-map="${k}">${opt(cols, I.src.map[k] ?? '')}</select>`)).join('')}<p class="hint">Nötig sind Datum und Betrag (oder Soll und Haben). Empfänger und Verwendungszweck machen die Vorschläge besser. Die Zuordnung merkt sich die App für diese Bank.</p></div></details>`;
     if (!I.ok) return `<div class="paper"><div class="sheet">${head('Bankdatei einlesen')}<p>Ich finde in <strong>${esc(I.name)}</strong> keine Buchungen. Welche Spalte ist welche?</p>${mapping}<button type="button" class="text" data-act="pick" data-arg="bank">Andere Datei wählen</button></div></div>`;
-    const fresh = I.found.filter((s) => s.pick !== 'known'), known = I.found.length - fresh.length, saves = I.transfers.filter((t) => t.on || t.why), others = I.transfers.filter((t) => !t.on && !t.why);
+    const fresh = I.found.filter((s) => s.pick !== 'known'), known = I.found.length - fresh.length, saves = I.transfers.filter((t) => t.on || t.why), sharing = new Set(I.shares.filter((t) => t.on).map((t) => t.key)), others = I.transfers.filter((t) => !t.on && !t.why && !sharing.has(t.key)), gave = I.shares.filter((t) => t.first || t.on), credits = I.shares.filter((t) => !t.first && !t.on);
     const proof = (s) => `<details class="proof"><summary>${s.rows.length < s.n ? 'Letzte ' + s.rows.length + ' Buchungen' : s.n === 1 ? 'Buchung' : 'Buchungen'} ansehen</summary>${s.rows.map((r) => `<p><span>${german(r.date)}</span><span>${amt(num(r.cents))}</span><span>${esc(r.text || 'ohne Betreff')}</span></p>`).join('')}</details>`;
     const refLine = (s) => s.ref && norm(s.ref) !== norm(s.name) ? `<p class="ref">„${esc(s.ref)}“</p>` : '';
     const transfer = (t) => `<label class="check wide"><input type="checkbox" data-save="${esc(t.key)}"${t.on ? ' checked' : ''}><span class="grow">${esc(t.name)}${t.ref ? `<span class="ref">„${esc(t.ref)}“</span>` : ''}<small>${esc([/^Betreff/.test(t.why) ? '' : t.why, t.n + ' ×'].filter(Boolean).join(', '))}</small></span><span>${amt(num(t.cents))}</span></label>`;
+    const credit = (t) => `<label class="check wide"><input type="checkbox" data-share="${esc(t.key)}"${t.on ? ' checked' : ''}><span class="grow">${esc(t.name)}${t.ref ? `<span class="ref">„${esc(t.ref)}“</span>` : ''}<small>${t.n} ×</small></span><span>${amt(num(t.cents))}</span></label>`;
     const span = I.rows[0].date.slice(0, 7) === I.rows[I.rows.length - 1].date.slice(0, 7);
     return `<div class="paper"><div class="sheet">${head('Bankdatei einlesen')}
       <p class="line"><span>${I.rows.length} Buchungen${I.bad ? `, ${I.bad} Zeilen übersprungen` : ''}</span><span>${german(I.rows[0].date)}<br>bis ${german(I.rows[I.rows.length - 1].date)}</span></p>
@@ -274,6 +278,10 @@ const UI = (() => {
       <h3 class="band save">Zurückgelegt?</h3><p class="hint">Haken heißt: Das ist gespart, nicht ausgegeben. Die App merkt sich das fürs nächste Mal.</p>
       ${saves.map(transfer).join('') || '<p>Keine Ansparung erkannt.</p>'}
       ${others.length ? `<details class="card" data-card="others"${I.others ? ' open' : ''}><summary><span>Weitere Überweisungen</span><span class="info">${others.length}</span></summary><div class="card-body">${others.slice(0, 60).map(transfer).join('')}</div></details>` : ''}
+      ${I.shares.length ? `<div class="tear"></div>
+      <h3 class="band people">Von anderen für geteilte Kosten?</h3><p class="hint">Haken heißt: Das macht deine Ausgaben kleiner und ist keine Einkunft. Auch das merkt sich die App.</p>
+      ${gave.map(credit).join('')}
+      ${credits.length ? `<details class="card" data-card="credits"${I.credits ? ' open' : ''}><summary><span>${gave.length ? 'Weitere Gutschriften' : 'Gutschriften ansehen'}</span><span class="info">${credits.length}</span></summary><div class="card-body">${credits.slice(0, 60).map(credit).join('')}</div></details>` : ''}` : ''}
       <div class="tear"></div>
       <h3 class="band abo">Regelmäßige Zahlungen</h3>
       ${span ? '<p class="hint">Die Datei umfasst nur einen Monat. Wiederholungen erkennt die App erst ab zwei Monaten, deshalb siehst du hier nur Vermutungen.</p>' : ''}
@@ -288,8 +296,9 @@ const UI = (() => {
   };
   const importLabel = () => { const a = I.found.filter((s) => s.pick === 'yes').length, b = I.pickMonths.size; return a + b ? 'Übernehmen: ' + [a && (a === 1 ? '1 Posten' : a + ' Posten'), b && (b === 1 ? '1 Monat' : b + ' Monate')].filter(Boolean).join(', ') : 'Nur Markierungen merken'; };
   const importDone = async () => {
-    DB.mappings[I.src.sign] = I.src.map;
-    I.transfers.forEach((t) => { const name = t.split && t.ref ? t.name + ': ' + t.ref : t.name; if (t.on) Bank.setRule(DB.rules, t.key, { type: 'save', name }); else if (t.why || DB.rules[t.key]) Bank.setRule(DB.rules, t.key, { type: 'none', name }); });
+    DB.mappings[I.src.sign] = { ...I.src.map };
+    I.transfers.forEach((t) => { const name = t.split && t.ref ? t.name + ': ' + t.ref : t.name; if (t.on) Bank.setRule(DB.rules, t.key, { type: 'save', name }); else if (t.why || (DB.rules[t.key] && DB.rules[t.key].type !== 'share')) Bank.setRule(DB.rules, t.key, { type: 'none', name }); });
+    I.shares.forEach((t) => { const name = t.split && t.ref ? t.name + ': ' + t.ref : t.name; if (t.on) Bank.setRule(DB.rules, t.key, { type: 'share', name }); else if (t.first) Bank.setRule(DB.rules, t.key, { type: 'none', name }); });
     I.found.forEach((s) => {
       if (s.pick === 'no') { if (!s.known) DB.ignored.push(s.key + '|' + s.type); return; }
       const old = DB.items.find((x) => x.id === s.known);
@@ -312,7 +321,7 @@ const UI = (() => {
 
   /* ---------- Rückblick ---------- */
   const years = () => [...new Set([...Object.keys(DB.months).map((k) => k.slice(0, 4)), today().slice(0, 4)])].sort();
-  const sumYear = (y) => Object.entries(DB.months).filter(([k]) => k.startsWith(y)).reduce((t, [, m]) => ({ n: t.n + 1, rest: t.rest + m.in - m.out, in: t.in + m.in, out: t.out + m.out, saved: t.saved + m.saved }), { n: 0, rest: 0, in: 0, out: 0, saved: 0 });
+  const sumYear = (y) => Object.entries(DB.months).filter(([k]) => k.startsWith(y)).reduce((t, [, m]) => ({ n: t.n + 1, rest: t.rest + m.in - m.out, in: t.in + m.in, out: t.out + m.out, saved: t.saved + m.saved, shared: t.shared + m.shared }), { n: 0, rest: 0, in: 0, out: 0, saved: 0, shared: 0 });
   const drawYear = () => {
     const all = years();
     if (!all.includes(year)) year = Object.keys(DB.months).sort().pop()?.slice(0, 4) || today().slice(0, 4);
@@ -328,7 +337,7 @@ const UI = (() => {
       ${have.length ? `<div class="tear"></div>
       ${full.length > 1 ? `<p class="line"><span>Teuerster Monat</span><span>${esc(monthName([...full].sort((a, b) => DB.months[b].out - DB.months[a].out)[0], false))}</span></p><p class="line"><span>Günstigster Monat</span><span>${esc(monthName([...full].sort((a, b) => DB.months[a].out - DB.months[b].out)[0], false))}</span></p>` : ''}
       <p class="line"><span>Überzogen</span><span>${over} von ${have.length}</span></p>
-      <p class="line"><span>Eingang</span><span>${amt(num(t.in))}</span></p><p class="line"><span>Ausgegeben</span><span>${amt(num(t.out))}</span></p>
+      <p class="line"><span>Eingang</span><span>${amt(num(t.in))}</span></p><p class="line"><span>Ausgegeben</span><span>${amt(num(t.out))}</span></p>${t.shared ? `<p class="line soft"><span>Anteil anderer, abgezogen</span><span>${amt(num(t.shared))}</span></p>` : ''}
       <div class="total"><span>${t.rest < 0 ? 'Drüber' : 'Übrig'}</span><strong class="${text.length > 9 ? 'long' : ''}${t.rest < 0 ? ' minus' : ''}">${amt(text)}</strong></div>
       <p class="line"><span>davon zurückgelegt</span><span>${amt(num(t.saved))}</span></p>
       ${prev.n ? `<p class="line"><span>${year - 1} (${prev.n === 1 ? '1 Monat' : prev.n + ' Monate'})</span><span>${amt(signed(prev.rest))}</span></p>` : ''}
@@ -340,15 +349,15 @@ const UI = (() => {
     const k = arg, m = DB.months[k], plan = totals(k), fixed = plan.fix + plan.abo;
     const line = (a, b, c = '') => `<p class="line ${c}"><span>${esc(a)}</span><span>${amt(b)}</span></p>`;
     return `<form data-form="month" class="paper" autocomplete="off"><div class="sheet">${head(monthName(k))}
-      ${m ? `${line('Eingang', num(m.in))}${line('Ausgegeben', '−' + num(m.out))}<div class="total"><span>${m.in < m.out ? 'Drüber' : 'Übrig'}</span><strong class="${m.in < m.out ? 'minus' : ''}">${amt(num(m.in - m.out))}</strong></div>${line('davon zurückgelegt', num(m.saved))}${m.out > fixed && fixed ? `<div class="tear"></div>${line('Fixes laut deinem Bon', num(fixed))}${line('Alles andere', num(m.out - fixed))}<p class="hint">Einkäufe, Tanken, Bargeld und was sonst noch über das Konto ging. Gerechnet mit deinen heutigen Posten.</p>` : ''}${m.partial ? '<p class="hint">Die Bankdatei deckt diesen Monat wohl nicht ganz ab.</p>' : ''}` : '<p>Für diesen Monat ist noch nichts gespeichert.</p>'}
-      <details class="card"${m ? '' : ' open'}><summary><span>${m ? 'Von Hand ändern' : 'Von Hand eintragen'}</span></summary><div class="card-body">${field('Eingang in Euro', `<input id="m-in" inputmode="decimal" value="${m ? plain(m.in) : ''}">`)}${field('Ausgegeben in Euro', `<input id="m-out" inputmode="decimal" value="${m ? plain(m.out) : ''}">`)}${field('Zurückgelegt in Euro', `<input id="m-saved" inputmode="decimal" value="${m ? plain(Math.max(0, m.saved)) : ''}">`)}<p id="form-error" class="error" role="alert" hidden></p><button class="primary">Monat speichern</button></div></details>
+      ${m ? `${line('Eingang', num(m.in))}${line('Ausgegeben', num(-m.out))}${m.shared ? line('Anteil anderer, abgezogen', num(m.shared), 'soft') : ''}<div class="total"><span>${m.in < m.out ? 'Drüber' : 'Übrig'}</span><strong class="${m.in < m.out ? 'minus' : ''}">${amt(num(m.in - m.out))}</strong></div>${line('davon zurückgelegt', num(m.saved))}${m.out > fixed && fixed ? `<div class="tear"></div>${line('Fixes laut deinem Bon', num(fixed))}${line('Alles andere', num(m.out - fixed))}<p class="hint">Einkäufe, Tanken, Bargeld und was sonst noch über das Konto ging. Gerechnet mit deinen heutigen Posten.${!m.shared && DB.people.some((p) => People.net(p) > 0) ? ' Hier steckt womöglich noch drin, was andere dir erstattet haben. Lies die Bankdatei noch einmal ein, dann wird es abgezogen.' : ''}</p>` : ''}${m.partial ? '<p class="hint">Die Bankdatei deckt diesen Monat wohl nicht ganz ab.</p>' : ''}` : '<p>Für diesen Monat ist noch nichts gespeichert.</p>'}
+      <details class="card"${m ? '' : ' open'}><summary><span>${m ? 'Von Hand ändern' : 'Von Hand eintragen'}</span></summary><div class="card-body">${field('Eingang in Euro', `<input id="m-in" inputmode="decimal" value="${m ? plain(m.in) : ''}">`)}${field('Ausgegeben in Euro', `<input id="m-out" inputmode="decimal" value="${m ? plain(m.out) : ''}">`, 'Nur dein Teil: ohne das, was andere dir für geteilte Kosten erstatten.')}${field('Zurückgelegt in Euro', `<input id="m-saved" inputmode="decimal" value="${m ? plain(Math.max(0, m.saved)) : ''}">`)}<p id="form-error" class="error" role="alert" hidden></p><button class="primary">Monat speichern</button></div></details>
       ${m ? '<button type="button" class="text danger" data-act="monthDrop">Monat löschen</button>' : ''}</div></form>`;
   };
 
   /* ---------- Einstellungen ---------- */
   const LOOK = () => `<div class="tear"></div><h3>Darstellung</h3>${field('Hell oder dunkel', `<select data-set="look" id="look">${opt([['', 'wie auf dem Gerät eingestellt'], ['hell', 'immer hell'], ['dunkel', 'immer dunkel']], Look.get())}</select>`)}`;
   const drawMore = () => {
-    const rules = Object.entries(DB.rules).filter(([, r]) => r.type === 'save' || r.type === 'none');
+    const rules = Object.entries(DB.rules).filter(([, r]) => r.type === 'save' || r.type === 'none' || r.type === 'share');
     const block = (title, body) => `<div class="tear"></div><h3>${title}</h3>${body}`;
     return `<div class="paper"><div class="sheet">${head('Einstellungen und Daten')}
       ${demo ? '<p>Du siehst gerade die Demo. Dropbox, Passwort und Passkey stehen bereit, sobald du deinen eigenen Kassensturz anlegst.</p><button type="button" class="primary" data-act="leaveDemo">Eigene Daten eingeben</button>' + LOOK() : `<button type="button" class="outline" data-act="logout">Abmelden</button><p class="hint">Prüft vorher, ob alles gespeichert ist${Cloud.on() ? ', auch in Dropbox' : ''}.</p>
@@ -363,7 +372,7 @@ const UI = (() => {
       ${block('Erinnerung per Mail', `<p class="hint">${Remind.on() && !demo ? 'Aktiv für ' + esc(DB.mail.to) + '.' + (Remind.error() ? ' <span class="error">Zuletzt nicht übertragen: ' + esc(Remind.error()) + '</span>' : '') : 'Schickt dir vor Kündigungsfristen eine Mail, auch wenn die App zu ist.'}</p><button type="button" class="outline" data-act="mailOpen">${Remind.on() && !demo ? 'Ansehen und ändern' : 'Einrichten'}</button>`)}
       ${block('Abostapel', '<p class="hint">Liest das Backup oder die Excel-Datei von Abostapel. Zurück gehen nur Abos, nie Einkünfte oder Ansparungen. Diese Datei ist nicht verschlüsselt.</p><div class="pair"><button type="button" class="outline" data-act="pick" data-arg="data">Abos holen</button><button type="button" class="outline" data-act="toAbo">Abos geben</button></div>')}
       ${block('Excel', '<p class="hint">Unverschlüsselt, gut zum Weiterrechnen am Rechner.</p><div class="pair"><button type="button" class="outline" data-act="excelItems">Posten</button><button type="button" class="outline" data-act="excelMonths">Rückblick</button></div><button type="button" class="text" data-act="pick" data-arg="data">Posten aus Excel laden</button>')}
-      ${rules.length ? block('Gelernt', `<p class="hint">So behandelt die App Überweisungen beim nächsten Einlesen.</p>${rules.map(([k, r]) => `<p class="line"><span>${esc(r.name)}<br><small>${r.type === 'save' ? 'Ansparung' : 'keine Ansparung'}</small></span><button type="button" class="text" data-act="forget" data-arg="${esc(k)}">Vergessen</button></p>`).join('')}`) : ''}
+      ${rules.length ? block('Gelernt', `<p class="hint">So behandelt die App Überweisungen beim nächsten Einlesen.</p>${rules.map(([k, r]) => `<p class="line"><span>${esc(r.name)}<br><small>${r.type === 'save' ? 'Ansparung' : r.type === 'share' ? 'Anteil von anderen' : 'zählt ganz normal'}</small></span><button type="button" class="text" data-act="forget" data-arg="${esc(k)}">Vergessen</button></p>`).join('')}`) : ''}
       ${DB.ignored.length ? `<button type="button" class="text" data-act="unignore">Abgelehnte Vorschläge wieder zeigen (${DB.ignored.length})</button>` : ''}
       ${demo ? '' : block('Alles löschen', '<button type="button" class="text danger" data-act="wipe">Kassensturz auf diesem Gerät löschen</button>')}
       <a class="text" href="about.html">Was Kassensturz kann</a><p class="hint">Version ${esc(CONFIG.version)}</p>
@@ -534,8 +543,12 @@ const UI = (() => {
   });
   document.addEventListener('change', async (e) => {
     const el = e.target, d = el.dataset;
-    if (I && d.map) { if (el.value === '') delete I.src.map[d.map]; else I.src.map[d.map] = Number(el.value); I.columns = true; I.found = null; analyse(); drawPanel(); }
-    else if (I && d.save !== undefined) { const t = I.transfers.find((x) => x.key === d.save); t.on = el.checked; if (!t.on && !t.why) t.why = ''; recount(); drawPanel(); }
+    if (I && d.map) { if (el.value === '') delete I.src.map[d.map]; else I.src.map[d.map] = Number(el.value); I.columns = true; I.found = null; analyse();
+      // Gleich merken, nicht erst beim Übernehmen. Sonst wäre die Arbeit nach einem Abbruch weg.
+      if (I.ok) { DB.mappings[I.src.sign] = { ...I.src.map }; I.recalled = true; await commit(); }
+      drawPanel(); }
+    else if (I && d.save !== undefined) { const t = I.transfers.find((x) => x.key === d.save); t.on = el.checked; if (!t.on && !t.why) t.why = ''; const other = I.shares.find((x) => x.key === d.save); if (other && t.on) other.on = false; recount(); drawPanel(); }
+    else if (I && d.share !== undefined) { const t = I.shares.find((x) => x.key === d.share); t.on = el.checked; const other = I.transfers.find((x) => x.key === d.share); if (other && t.on) other.on = false; recount(); drawPanel(); }
     else if (I && d.month) { if (el.checked) I.pickMonths.add(d.month); else I.pickMonths.delete(d.month); drawPanel(); }
     else if (I && d.stype) { const s = I.found.find((x) => x.id === d.stype); s.type = el.value; s.cat = ''; s.touched = true; s.pick = 'yes'; const t = I.transfers.find((x) => x.key === s.key); if (t && t.on !== (el.value === 'save')) { t.on = el.value === 'save'; const type = s.type; recount(); I.found.filter((x) => x.key === t.key).forEach((x) => { x.type = type; }); } drawPanel(); }
     else if (d.assign) { actions.personToggle(d.assign); }
@@ -567,6 +580,7 @@ const UI = (() => {
     if (F) F.open = e.target.open ? F.open + ' ' + c : F.open.replaceAll(c, '');
     if (I && c === 'cols') I.columns = e.target.open;
     if (I && c === 'others') I.others = e.target.open;
+    if (I && c === 'credits') I.credits = e.target.open;
   }, true);
   const takeFile = async (file) => {
     if (picking === 'bank') return readBank(file);
@@ -613,7 +627,7 @@ const UI = (() => {
     month: async () => {
       const [a, b, c] = ['m-in', 'm-out', 'm-saved'].map((id) => $(id).value.trim() ? parseCents($(id).value) : 0);
       if ([a, b, c].some(isNaN) || !(a + b)) { $('form-error').textContent = 'Trag Eingang und Ausgaben als Beträge ein, z. B. 2850,00.'; $('form-error').hidden = false; return; }
-      DB.months[arg] = { in: a, out: b, saved: c, n: 0, partial: false, hand: true };
+      DB.months[arg] = { in: a, out: b, saved: c, shared: DB.months[arg] ? DB.months[arg].shared : 0, n: 0, partial: false, hand: true };
       if (await commit()) { year = arg.slice(0, 4); go('jahr'); }
     }
   };

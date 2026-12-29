@@ -54,10 +54,31 @@ const Bank = (() => {
       rows.excel = date1904 ? 1462 : 0;
     } else if (sig[0] === 0xd0 && sig[1] === 0xcf) throw new Error('xls');
     else rows = parseCsv(decode(buf));
-    const top = rows.slice(0, 30), best = top.reduce((b, r, i) => hits(r.map(String)) > hits(top[b].map(String)) ? i : b, 0);
     if (rows.length < 2) throw new Error('leer');
-    const head = rows[best].map(String), body = rows.slice(best + 1);
-    return { head, body, excel: rows.excel, map: guess(head), sign: head.map(norm).join('|') };
+    const top = rows.slice(0, 30), filled = (r) => r.filter((c) => String(c).trim()).length, most = Math.max(...top.map(filled));
+    let best = top.reduce((b, r, i) => hits(r.map(String)) > hits(top[b].map(String)) ? i : b, 0);
+    // Unbekannte Spaltennamen: Die Kopfzeile ist die erste breite Zeile. Steht darin schon ein Datum, hat die Datei keine.
+    if (hits(top[best].map(String)) < 2) best = top.findIndex((r) => filled(r) >= most * 0.7);
+    if (rows[best].some((c) => day(c, rows.excel))) {
+      const n = Math.max(...top.map((r) => r.length)), body = rows.slice(best);
+      return { head: Array.from({ length: n }, (_, i) => 'Spalte ' + (i + 1) + ': ' + String(body[0][i] ?? '').slice(0, 24)), body, excel: rows.excel, map: {}, sign: 'ohne kopfzeile ' + n };
+    }
+    const head = rows[best].map(String), body = rows.slice(best + 1), plainSign = head.map(norm).join('|');
+    // Zahlen (Kontonummer, Datum) wechseln von Datei zu Datei und gehören nicht zum Erkennungszeichen
+    return { head, body, excel: rows.excel, map: guess(head), sign: plainSign.replace(/\d+/g, '#'), oldSign: plainSign };
+  };
+  // Gemerkte Spalten für diese Bank. Hat die Bank Spalten ergänzt oder verschoben, zählen die Namen.
+  const recall = (src, saved) => {
+    const same = saved[src.sign] || saved[src.oldSign];
+    if (same) return { ...same };
+    const names = src.sign.split('|');
+    for (const [sign, map] of Object.entries(saved)) {
+      const old = sign.replace(/\d+/g, '#').split('|');
+      if (old.length < 3 || old.filter((n) => names.includes(n)).length < old.length * 0.7) continue;
+      const moved = Object.entries(map).map(([k, i]) => [k, old[i] ? names.indexOf(old[i]) : -1]);
+      if (moved.length && moved.every(([, i]) => i >= 0)) return Object.fromEntries(moved);
+    }
+    return null;
   };
 
   /* ---------- Werte ---------- */
@@ -276,7 +297,7 @@ const Bank = (() => {
   const transfers = (rows, rules) => {
     const list = [];
     groupBy(rows.filter((r) => !isCard(r)), (r) => r.key).forEach((g, key) => {
-      const sum = g.reduce((t, r) => t + r.cents, 0), rule = ruleFor(g[g.length - 1], rules), hit = g.find((r) => saveReason(r));
+      const sum = g.reduce((t, r) => t + r.cents, 0), known = ruleFor(g[g.length - 1], rules), rule = known && known.type !== 'share' ? known : null, hit = g.find((r) => saveReason(r));
       const manual = g.some((r) => /ueberweisung|dauerauftrag|umbuchung|uebertrag/.test(r.kind));
       if (!rule && !hit && !manual) return;
       if (rule && rule.type !== 'save' && rule.type !== 'none') return;
@@ -286,13 +307,21 @@ const Bank = (() => {
     });
     return list.sort((a, b) => (b.on - a.on) || Math.abs(b.cents) - Math.abs(a.cents));
   };
-  const monthly = (rows, saveKeys) => {
+  // Gutschriften, mit denen andere ihren Anteil bezahlen könnten. Vorgemerkt sind deine Personen und was du früher markiert hast.
+  const shares = (rows, rules, isPerson) => [...groupBy(rows.filter((r) => r.cents > 0 && !isCard(r)), (r) => r.key)].map(([key, g]) => {
+    const last = g[g.length - 1], rule = ruleFor(last, rules);
+    if ((rule && (rule.type === 'in' || rule.type === 'save')) || classify(last, {}).cat) return null;
+    const on = rule ? rule.type === 'share' : isPerson(last);
+    return { key, ...about(g), name: last.name, cents: g.reduce((t, r) => t + r.cents, 0), n: g.length, on, first: on };
+  }).filter(Boolean).sort((a, b) => (b.on - a.on) || b.cents - a.cents);
+  const monthly = (rows, saveKeys, shareKeys = new Set()) => {
     const months = {};
     if (!rows.length) return months;
     rows.forEach((r) => {
-      const m = months[r.date.slice(0, 7)] ||= { in: 0, out: 0, saved: 0, n: 0, partial: false, hand: false };
+      const m = months[r.date.slice(0, 7)] ||= { in: 0, out: 0, saved: 0, shared: 0, n: 0, partial: false, hand: false };
       m.n++;
       if (saveKeys.has(r.key) && !isCard(r)) m.saved -= r.cents;
+      else if (r.cents > 0 && shareKeys.has(r.key) && !isCard(r)) { m.shared += r.cents; m.out -= r.cents; }
       else if (r.cents > 0) m.in += r.cents;
       else m.out -= r.cents;
     });
@@ -302,5 +331,5 @@ const Bank = (() => {
     if (toDay(end) - toDay(last) > 3 || last.slice(0, 7) === thisMonth()) months[last.slice(0, 7)].partial = true;
     return months;
   };
-  return { setRule, read, rowsOf, find, transfers, monthly, FIELDS, whoIs, classify, cents, day, parseCsv, guess };
+  return { setRule, read, rowsOf, recall, find, transfers, shares, monthly, FIELDS, whoIs, classify, cents, day, parseCsv, guess };
 })();

@@ -88,7 +88,8 @@ const cleanItem = (x) => {
     look: x.look && typeof x.look === 'object' ? { custom: x.look.custom, ownColor: x.look.ownColor, useBrand: x.look.useBrand, brand: x.look.brand, image: x.look.image, web: x.look.web, start: x.look.start, term: x.look.term } : null
   };
 };
-const cleanMonth = (m) => m && ['in', 'out', 'saved'].every((k) => Number.isInteger(m[k])) ? { in: m.in, out: m.out, saved: m.saved, n: whole(m.n, 0, 1e6, 0), partial: m.partial === true, hand: m.hand === true } : null;
+// in und out sind bereinigt: Was andere dir für geteilte Kosten überweisen (shared), ist schon von den Ausgaben abgezogen und zählt nicht als Eingang.
+const cleanMonth = (m) => m && ['in', 'out', 'saved'].every((k) => Number.isInteger(m[k])) ? { in: m.in, out: m.out, saved: m.saved, shared: whole(m.shared, 0, 1e12, 0), n: whole(m.n, 0, 1e6, 0), partial: m.partial === true, hand: m.hand === true } : null;
 // Namen in Personen umwandeln. Die Kennung hängt am Namen, damit zwei Geräte dieselbe Person nicht doppelt anlegen.
 const adoptNames = (items, people) => {
   items.forEach((x) => {
@@ -111,7 +112,7 @@ const cleanDb = (d) => {
   out.people = (Array.isArray(d.people) ? d.people : []).filter((p) => p && typeof p.id === 'string' && p.id && catName(p.name) && !ids.has(p.id) && ids.add(p.id)).map((p) => ({ id: p.id.slice(0, 60), name: catName(p.name), exact: p.exact === true, agreed: p.agreed && Number.isInteger(p.agreed.cents) && isDate(p.agreed.date) ? { cents: p.agreed.cents, date: p.agreed.date } : null }));
   adoptNames(out.items, out.people);
   Object.entries(d.months || {}).forEach(([k, m]) => { const c = isMonth(k) && cleanMonth(m); if (c) out.months[k] = c; });
-  Object.entries(d.rules || {}).forEach(([k, r]) => { if (r && (TYPES[r.type] || r.type === 'none')) out.rules[k.slice(0, 160)] = { type: r.type, name: String(r.name || k).slice(0, 120) }; });
+  Object.entries(d.rules || {}).forEach(([k, r]) => { if (r && (TYPES[r.type] || r.type === 'none' || r.type === 'share')) out.rules[k.slice(0, 160)] = { type: r.type, name: String(r.name || k).slice(0, 120) }; });
   out.ignored = (Array.isArray(d.ignored) ? d.ignored : []).filter((k) => typeof k === 'string').slice(-500);
   Object.entries(d.mappings || {}).forEach(([k, m]) => { if (m && typeof m === 'object') out.mappings[k] = Object.fromEntries(Object.entries(m).filter(([, v]) => Number.isInteger(v))); });
   Object.keys(TYPES).forEach((t) => {

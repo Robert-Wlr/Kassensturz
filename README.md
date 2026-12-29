@@ -10,8 +10,8 @@ https://robert-wlr.github.io/Kassensturz/ · [Alles auf einen Blick](https://rob
 - **Eigene Kategorien:** hinzufügen, umbenennen, löschen
 - **Gemeinsame Kosten:** Personen anlegen, anhaken, was sie mittragen, und pro Person eine einzige Summe bekommen. Gleichmäßig, mit festen Beträgen oder in Prozent. Rechnungen, die jemand anderes bezahlt, werden verrechnet.
 - **Was wäre, wenn:** Posten wegdenken und sehen, was mehr übrig bliebe
-- **Bankdatei einlesen:** CSV oder Excel. Die App erkennt regelmäßige Zahlungen, schlägt sie vor und merkt sich, was Ansparungen sind. Der Betreff wird gekürzt angezeigt und hilft, mehrere Zahlungen an denselben Empfänger zu trennen.
-- **Rückblick:** Was pro Monat und Jahr wirklich übrig blieb
+- **Bankdatei einlesen:** CSV oder Excel. Die App erkennt regelmäßige Zahlungen, schlägt sie vor und merkt sich, was Ansparungen sind. Der Betreff wird gekürzt angezeigt und hilft, mehrere Zahlungen an denselben Empfänger zu trennen. Kennt die App die Spalten deiner Bank nicht, ordnest du sie einmal zu. Das merkt sie sich pro Bank, auch auf deinen anderen Geräten.
+- **Rückblick:** Was pro Monat und Jahr wirklich übrig blieb. Was andere dir für geteilte Kosten überweisen, senkt deine Ausgaben und zählt nicht als Einkunft.
 - **Hell und dunkel:** folgt dem Gerät oder wird in den Einstellungen fest gewählt
 - **Austausch mit [Abostapel](https://github.com/Robert-Wlr/Abostapel)** in beide Richtungen
 
