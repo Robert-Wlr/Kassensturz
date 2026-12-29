@@ -5,6 +5,7 @@
 const Demo = (() => {
   const day = (back, d) => { const ym = shiftMonth(thisMonth(), -back), last = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5)), 0)).getUTCDate(); return ym + '-' + String(Math.min(d, last)).padStart(2, '0'); };
   const ahead = (n) => fromDay(toDay(today()) + n);
+  const now = (d) => { const iso = day(0, d); return iso > today() ? today() : iso; };
   const db = () => {
     const months = {};
     // Rückblick für die 12 Monate vor der Musterdatei. Feste Werte, damit die Demo immer gleich aussieht.
@@ -27,7 +28,9 @@ const Demo = (() => {
         { type: 'abo', name: 'Cloudspeicher', cents: 299, cat: 'Software' },
         { type: 'save', name: 'ETF-Sparplan', cents: 25000, cat: 'ETF und Aktien', key: 'muster broker bank' },
         { type: 'save', name: 'Urlaub', cents: 15000, key: 'robin muster#tagesgeld urlaub', sig: 'tagesgeld urlaub', cat: 'Sparziel', goal: 240000, saved: 135000 }
-      ], months
+      ], months,
+      biz: { on: true, asked: true, tax: 30, words: [{ id: 'w1', text: 'Musterakademie', side: 'both' }, { id: 'w2', text: 'Webhosting Beispiel', side: 'out' }],
+        entries: [{ id: 'e1', date: now(4), cents: 65000, name: 'Musterakademie', text: 'Workshop' }, { id: 'e2', date: now(2), cents: -3810, name: 'Bahn', text: 'Fahrt zum Workshop' }] }
     });
   };
   // Bankdatei: 12 volle Monate mit Gehalt, Fixem, Abos, Ansparungen und Alltag
@@ -47,6 +50,11 @@ const Demo = (() => {
       put(b, 14, 'DZ BANK AG', 'Kartenzahlung Debit MC', 'Hoerbuch Abo Beispiel.J72VR4RN5/Musterstr 6/BERLIN/DE/0', -995);
       put(b, 15, 'Fitness Beispiel GmbH', 'Basislastschrift', 'Mitgliedsbeitrag', -2990);
       put(b, 15, 'Technik Finanz', 'Basislastschrift', 'Rate ' + (13 - b) + ' Laptop', -5900);
+      // Nebenprojekt
+      put(b, 15, 'Webhosting Beispiel', 'Basislastschrift', 'Paket Start Rechnung ' + (5100 + b), -1190);
+      if ([11, 9, 6, 4, 1].includes(b)) put(b, 4, 'Musterakademie GmbH', 'Gutschrift', 'Workshop ' + monthName(shiftMonth(thisMonth(), -b), false), [65000, 0, 0, 48000, 0, 78000, 0, 0, 65000, 0, 32000][b - 1]);
+      if (b % 3 === 1) put(b, 12, 'Verlag Beispiel', 'Gutschrift', 'Honorar Abrechnung ' + (1 + b % 4) + '. Quartal', 48000);
+      if (b === 2 || b === 7) put(b, 18, 'Fachbuch Beispiel', 'Basislastschrift', 'Bestellung Unterlagen', -6400);
       put(b, 27, 'MUSTER ARBEITGEBER GMBH', 'Gehalt/Rente', 'Lohn Gehalt', 285000);
       if (b % 3 === 1) put(b, 20, 'Beitragsservice Muster', 'Basislastschrift', 'Rundfunkbeitrag', -5508);
       if (b === 10) put(b, 1, 'Beispiel Versicherung AG', 'Basislastschrift', 'Kfz-Versicherung Jahresbeitrag', -62400);

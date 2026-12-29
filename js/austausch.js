@@ -21,7 +21,12 @@ const Exchange = (() => {
   });
   const monthsExcel = () => Xlsx.write({
     name: 'Rückblick', columns: [[18, 0], [16, 2], [16, 2], [34, 2], [16, 2], [16, 2], [20, 0]], styles: STYLES,
-    rows: [['Monat', 'Eingang', 'Ausgegeben', 'Anteil anderer (schon abgezogen)', 'Zurückgelegt', 'Übrig', 'Hinweis'].map((t) => [t, 1]), ...Object.keys(DB.months).sort().map((k) => { const m = DB.months[k]; return [[monthName(k), 0], [m.in / 100, 2], [m.out / 100, 2], [m.shared / 100, 2], [m.saved / 100, 2], [(m.in - m.out) / 100, 2], [m.partial ? 'unvollständig' : '', 0]]; })]
+    rows: [['Monat', 'Eingang', 'Ausgegeben', 'Anteil anderer (schon abgezogen)', 'Zurückgelegt', 'Übrig', 'Hinweis'].map((t) => [t, 1]), ...Object.keys(DB.months).sort().map((k) => { const m = Biz.month(k); return [[monthName(k), 0], [m.in / 100, 2], [m.out / 100, 2], [m.shared / 100, 2], [m.saved / 100, 2], [(m.in - m.out) / 100, 2], [m.partial ? 'unvollständig' : '', 0]]; })]
+  });
+
+  const bizExcel = () => Xlsx.write({
+    name: 'Geschäftlich', columns: [[13, 3], [30, 0], [44, 0], [14, 2], [14, 2], [20, 0]], styles: STYLES,
+    rows: [['Datum', 'Von oder an', 'Betreff', 'Einnahme', 'Ausgabe', 'Herkunft'].map((t) => [t, 1]), ...[...DB.biz.entries].sort((a, b) => a.date < b.date ? -1 : 1).map((e) => [[toDay(e.date) - ZERO, 3], [e.name, 0], [e.text, 0], e.cents > 0 ? [e.cents / 100, 2] : null, e.cents < 0 ? [-e.cents / 100, 2] : null, [e.fp ? 'Bankdatei' : 'von Hand', 0]])]
   });
 
   const rhythmFrom = (text) => {
@@ -102,5 +107,5 @@ const Exchange = (() => {
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     UI.toast(name + ' gespeichert.');
   };
-  return { itemsExcel, monthsExcel, fromExcel, toAbostapel, fromAbostapel, merge, offer };
+  return { itemsExcel, monthsExcel, bizExcel, fromExcel, toAbostapel, fromAbostapel, merge, offer };
 })();

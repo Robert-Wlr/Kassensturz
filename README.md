@@ -9,6 +9,7 @@ https://robert-wlr.github.io/Kassensturz/ · [Alles auf einen Blick](https://rob
 - **Erinnerungen:** Kündigungsfristen in Google Kalender oder eine andere Kalender-App eintragen, auf Wunsch zusätzlich per Mail
 - **Eigene Kategorien:** hinzufügen, umbenennen, löschen
 - **Gemeinsame Kosten:** Personen anlegen, anhaken, was sie mittragen, und pro Person eine einzige Summe bekommen. Gleichmäßig, mit festen Beträgen oder in Prozent. Rechnungen, die jemand anderes bezahlt, werden verrechnet.
+- **Geschäftlich (freiwillig):** Einnahmen und Ausgaben von Nebenprojekten getrennt vom privaten Geld. Eigener Abschnitt auf dem Bon, Monatsansicht mit einzelnen Buchungen, eigene Ansicht im Rückblick, Export als Excel. Beim Einlesen erkennt die App sie an deinen Namen und Stichworten, schlägt Passendes vor und lernt mit. Keine Buchhaltung und keine Steuerberechnung.
 - **Was wäre, wenn:** Posten wegdenken und sehen, was mehr übrig bliebe
 - **Bankdatei einlesen:** CSV oder Excel. Die App erkennt regelmäßige Zahlungen, schlägt sie vor und merkt sich, was Ansparungen sind. Der Betreff wird gekürzt angezeigt und hilft, mehrere Zahlungen an denselben Empfänger zu trennen. Kennt die App die Spalten deiner Bank nicht, ordnest du sie einmal zu. Das merkt sie sich pro Bank, auch auf deinen anderen Geräten.
 - **Rückblick:** Was pro Monat und Jahr wirklich übrig blieb. Was andere dir für geteilte Kosten überweisen, senkt deine Ausgaben und zählt nicht als Einkunft.
@@ -19,7 +20,7 @@ https://robert-wlr.github.io/Kassensturz/ · [Alles auf einen Blick](https://rob
 
 - Alles wird im Browser gerechnet. Es gibt keinen Server, keine Statistik und keine fremden Schriften.
 - Gespeichert wird nur verschlüsselt (AES-256-GCM). Der Schlüssel hängt am Passwort (PBKDF2, 600.000 Runden), am Ersatzschlüssel und auf Wunsch am Passkey des Geräts.
-- Aus Bankdateien bleiben nur angenommene Posten, Monatssummen und gemerkte Empfängernamen. Die Buchungen selbst werden nicht gespeichert.
+- Aus Bankdateien bleiben nur angenommene Posten, Monatssummen und gemerkte Empfängernamen. Die Buchungen selbst werden nicht gespeichert, außer du markierst sie als geschäftlich. Damit beim Ergänzen nichts doppelt zählt, merkt sich die App pro Buchung eine kurze Prüfziffer. Alles davon liegt verschlüsselt im Tresor.
 - In Dropbox liegt nur die verschlüsselte Datei `Kassensturz.json`. Verbindungen nach außen gibt es nur zu Dropbox und, wenn du die Mail-Erinnerung einrichtest, zu deinem eigenen Google-Skript. Das bekommt nur Name, Preis und Frist der angehakten Posten, unverschlüsselt.
 - Unverschlüsselt sind nur Dateien, die du selbst als Excel oder für Abostapel speicherst.
 - Ohne Passwort, Ersatzschlüssel und Passkey sind die Daten verloren.

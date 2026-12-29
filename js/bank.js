@@ -100,6 +100,16 @@ const Bank = (() => {
     const iso = m ? (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : t.slice(0, 10);
     return isDate(iso) ? iso : '';
   };
+  // Prüfziffer aus Datum, Betrag, Empfänger und Zweck. Zwei völlig gleiche Buchungen am selben Tag zählen durch.
+  const stamp = (rows) => {
+    const times = {};
+    rows.forEach((r) => {
+      const base = r.date + '|' + r.cents + '|' + norm(r.payee + '|' + r.purpose).replace(/[^a-z0-9|]/g, ''), n = times[base] = (times[base] || 0) + 1;
+      let a = 0x811c9dc5, b = 0x9747b28c;
+      for (const ch of base + '#' + n) { const c = ch.charCodeAt(0); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x5bd1e995); b ^= b >>> 15; }
+      r.fp = (a >>> 0).toString(36) + (b >>> 0).toString(36);
+    });
+  };
   const rowsOf = (src) => {
     const { map } = src, at = (r, k) => map[k] >= 0 ? r[map[k]] ?? '' : '', list = [];
     let bad = 0;
@@ -120,6 +130,7 @@ const Bank = (() => {
     });
     list.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
     splitBySubject(list);
+    stamp(list);
     return { rows: list, bad };
   };
 
@@ -314,16 +325,20 @@ const Bank = (() => {
     const on = rule ? rule.type === 'share' : isPerson(last);
     return { key, ...about(g), name: last.name, cents: g.reduce((t, r) => t + r.cents, 0), n: g.length, on, first: on };
   }).filter(Boolean).sort((a, b) => (b.on - a.on) || b.cents - a.cents);
+  // Wie zählt eine Buchung? b geschäftlich, s zurückgelegt, h Anteil anderer, i Eingang, o Ausgabe
+  const kindOf = (r, saveKeys, shareKeys) => r.biz ? 'b' : saveKeys.has(r.key) && !isCard(r) ? 's' : r.cents > 0 && shareKeys.has(r.key) && !isCard(r) ? 'h' : r.cents > 0 ? 'i' : 'o';
+  const count = (m, cents, kind, times = 1) => {
+    const c = cents * times;
+    if (kind === 's') m.saved -= c; else if (kind === 'h') { m.shared += c; m.out -= c; } else if (kind === 'i') m.in += c; else if (kind === 'o') m.out -= c;
+  };
   const monthly = (rows, saveKeys, shareKeys = new Set()) => {
     const months = {};
     if (!rows.length) return months;
     rows.forEach((r) => {
-      const m = months[r.date.slice(0, 7)] ||= { in: 0, out: 0, saved: 0, shared: 0, n: 0, partial: false, hand: false };
+      const m = months[r.date.slice(0, 7)] ||= { in: 0, out: 0, saved: 0, shared: 0, n: 0, partial: false, hand: false, seen: {}, gaps: false }, k = kindOf(r, saveKeys, shareKeys);
       m.n++;
-      if (saveKeys.has(r.key) && !isCard(r)) m.saved -= r.cents;
-      else if (r.cents > 0 && shareKeys.has(r.key) && !isCard(r)) { m.shared += r.cents; m.out -= r.cents; }
-      else if (r.cents > 0) m.in += r.cents;
-      else m.out -= r.cents;
+      m.seen[r.fp] = k;
+      count(m, r.cents, k);
     });
     // Erster und letzter Monat der Datei können angeschnitten sein
     const first = rows[0].date, last = rows[rows.length - 1].date, end = fromDay(toDay(shiftMonth(last.slice(0, 7), 1) + '-01') - 1);
@@ -331,5 +346,26 @@ const Bank = (() => {
     if (toDay(end) - toDay(last) > 3 || last.slice(0, 7) === thisMonth()) months[last.slice(0, 7)].partial = true;
     return months;
   };
-  return { setRule, read, rowsOf, recall, find, transfers, shares, monthly, FIELDS, whoIs, classify, cents, day, parseCsv, guess };
+  // Gespeicherten Monat ergänzen: Neues kommt dazu, anders Zugeordnetes wird umgebucht, der Rest bleibt.
+  // Mit only werden nur Buchungen umgebucht, die neu geschäftlich sind oder es nicht mehr sind.
+  const extend = (old, fresh, rows, saveKeys, shareKeys, only = false) => {
+    const m = { ...old, seen: { ...old.seen }, gaps: !old.seen || old.gaps === true };
+    let added = 0, moved = 0;
+    rows.forEach((r) => {
+      const now = kindOf(r, saveKeys, shareKeys), was = m.seen[r.fp];
+      if (was === now) return;
+      if (only) {
+        if (now !== 'b' && was !== 'b') return;
+        // In lückenhaften Monaten steckt die Buchung als private Zahl schon drin
+        if (!was && !m.gaps) return;
+        count(m, r.cents, was || (r.cents > 0 ? 'i' : 'o'), -1);
+        moved++;
+      } else if (was) { count(m, r.cents, was, -1); moved++; } else { m.n++; added++; }
+      count(m, r.cents, now);
+      m.seen[r.fp] = now;
+    });
+    if (!only) m.partial = old.partial && fresh.partial;
+    return { m, added, moved };
+  };
+  return { setRule, extend, isCard, read, rowsOf, recall, find, transfers, shares, monthly, FIELDS, whoIs, classify, cents, day, parseCsv, guess };
 })();

@@ -2,11 +2,12 @@
 
 /* ---------- Oberfläche ---------- */
 const UI = (() => {
-  let allNotes = false, demo = false, view = 'bon', arg = '', ym = thisMonth(), year = '', F = null, I = null, off = new Set(), whatIf = false, gate = '', note = '', idle = 0, hiddenAt = 0, pendingCode = '';
+  let allNotes = false, demo = false, view = 'bon', arg = '', ym = thisMonth(), year = '', F = null, I = null, off = new Set(), whatIf = false, gate = '', note = '', idle = 0, hiddenAt = 0, pendingCode = '', asking = false, tab = 'alles', G = null, gWas = '', W = null;
   const PARENT = { person: 'personen', monat: 'jahr', kategorien: 'mehr', mail: 'mehr' };
   const wide = () => matchMedia('(min-width: 900px)').matches;
   const opt = (list, value) => list.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(value) ? ' selected' : ''}>${esc(t)}</option>`).join('');
   const EYE = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 12s3.500-6.500 10-6.500S22 12 22 12s-3.500 6.500-10 6.500S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle>';
+  const NEXT = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"><path d="M9 5l7 7-7 7"></path></svg>';
   const BACK = '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"><path d="M15 5l-7 7 7 7"></path></svg>';
 
   /* ---------- Meldungen ---------- */
@@ -40,6 +41,9 @@ const UI = (() => {
     const msg = `<p id="gate-note" class="error" role="alert"${note ? '' : ' hidden'}>${esc(note)}</p>`;
     let body;
     if (pendingCode) body = `<h1>Dein Ersatzschlüssel</h1><p>Falls du dein Passwort vergisst, kommst du nur mit diesem Code wieder an deine Daten. Niemand kann ihn für dich zurücksetzen.</p><p class="code" id="code">${esc(pendingCode)}</p><div class="stack"><button type="button" class="outline" data-act="copyCode">Kopieren</button><button type="button" class="primary" data-act="codeDone">Ich habe ihn aufgeschrieben</button></div><p class="hint">Am besten auf Papier oder im Passwortmanager, nicht in Dropbox neben der Datei.</p>`;
+    else if (asking) body = `<h1>Verdienst du nebenher etwas?</h1><p>Zum Beispiel mit Workshops, Texten oder einem kleinen Shop. Dafür gibt es den Bereich <strong>Geschäftlich</strong>. Er hält Einnahmen und Ausgaben deiner Nebenprojekte getrennt von deinem privaten Geld.</p>
+      <div class="sample" aria-hidden="true"><p class="band biz"><span>Geschäftlich</span><span>+1.016,00</span></p><p class="line"><span>Einnahmen</span><span>1.130,00</span></p><p class="line"><span>Ausgaben</span><span>−114,00</span></p></div>
+      <p>Die Beträge dürfen jeden Monat anders sein. Beim Einlesen deiner Bankdatei schlägt die App vor, was dazugehört.</p><div class="stack"><button type="button" class="primary" data-act="bizYes">Ja, Bereich einschalten</button><button type="button" class="outline" data-act="bizNo">Nein, brauche ich nicht</button></div><p class="hint">In den Einstellungen kannst du das jederzeit ändern.</p>`;
     else if (gate === 'new') body = `<h1>Passwort festlegen</h1><p>Damit wird alles verschlüsselt, was du einträgst.</p><form data-form="create">${pw('pw1', 'Neues Passwort', 'new-password')}${pw('pw2', 'Noch einmal', 'new-password')}${msg}<button class="primary">Kassensturz anlegen</button></form><button type="button" class="text" data-act="gate" data-arg="">Zurück</button><p class="hint">Mindestens 10 Zeichen. Ein Satz aus mehreren Wörtern ist am sichersten.</p>`;
     else if (Vault.exists() && gate === 'code') body = `<h1>Mit Ersatzschlüssel öffnen</h1><form data-form="code">${field('Ersatzschlüssel', '<input id="rec" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="XXXX-XXXX-…">')}${pw('pw1', 'Neues Passwort', 'new-password')}${pw('pw2', 'Noch einmal', 'new-password')}${msg}<button class="primary">Öffnen und Passwort ändern</button></form><button type="button" class="text" data-act="gate" data-arg="">Zurück</button>`;
     else if (Vault.exists()) body = `<h1>Kassensturz</h1><p>Der Bon ist verschlossen.</p>${Vault.hasPasskey() ? '<button type="button" class="primary" data-act="bioOpen">Mit Gesicht oder Finger öffnen</button>' : ''}<form data-form="open">${pw('pw', 'Passwort', 'current-password')}${msg}<button class="${Vault.hasPasskey() ? 'outline' : 'primary'}">Öffnen</button></form><div class="links"><button type="button" class="text" data-act="gate" data-arg="code">Passwort vergessen</button><button type="button" class="text" data-act="demo">Demo ansehen</button><a class="text" href="about.html">Was Kassensturz kann</a></div>`;
@@ -57,7 +61,7 @@ const UI = (() => {
   };
   const lock = () => {
     if (demo) return;
-    Vault.lock(); DB = cleanDb(null); F = I = null; off.clear(); whatIf = false; view = 'bon'; gate = ''; note = '';
+    Vault.lock(); DB = cleanDb(null); F = I = G = W = null; asking = false; off.clear(); whatIf = false; view = 'bon'; gate = ''; note = '';
     if ($('ask').open) $('ask').close();
     ['left', 'right'].forEach((id) => { $(id).innerHTML = ''; });
     drawGate();
@@ -123,16 +127,21 @@ const UI = (() => {
     // Nur Personen, mit denen du etwas verrechnest. Hebt es sich genau auf, steht das statt eines Betrags da.
     const owed = DB.people.map((p) => [p, People.net(p, ym)]).filter(([p, n]) => n || People.lines(p, ym).length);
     const rate = t.in > 0 ? Math.round(t.save / t.in * 100) : 0, text = num(t.rest);
+    const biz = DB.biz.on && !whatIf ? Biz.sum(Biz.inMonth(ym)) : null, both = num(t.rest + (biz ? biz.net : 0));
     $('left').innerHTML = `
+      ${!demo && !DB.biz.asked && !whatIf ? '<div class="slip"><p><strong>Neu: Geschäftlich</strong><br>Hält Honorare und Ausgaben deiner Nebenprojekte getrennt von deinem privaten Geld.</p><div><button type="button" data-act="bizYes">Einschalten</button><button type="button" data-act="bizNo">Brauche ich nicht</button></div></div>' : ''}
       ${(allNotes ? notes : notes.slice(0, 1)).map((n) => `<div class="slip"><p><strong>${esc(n.title)}</strong><br>${amt(n.text)}</p><div>${n.kind === 'person' ? `<button type="button" data-act="go" data-arg="person|${n.id}">Ansehen</button><button type="button" data-act="personAgree" data-arg="${n.id}">Ist abgemacht</button>` : n.kind === 'use' ? `<button type="button" data-act="used" data-arg="${n.id}">Ja, behalten</button><button type="button" data-act="edit" data-arg="${n.id}">Nein, weg damit</button>` : n.kind === 'rise' ? `<button type="button" data-act="seen" data-arg="${n.id}">Verstanden</button><button type="button" data-act="edit" data-arg="${n.id}">Ansehen</button>` : `<button type="button" data-act="edit" data-arg="${n.id}">Ansehen</button>${n.kind === 'end' ? `<a href="${esc(Remind.googleLink(DB.items.find((x) => x.id === n.id)))}" target="_blank" rel="noopener">Google Kalender</a>` : ''}`}</div></div>`).join('')}${notes.length > 1 ? `<button type="button" class="more-notes" data-act="notes">${allNotes ? 'Hinweise einklappen' : notes.length === 2 ? 'Noch 1 Hinweis zeigen' : 'Noch ' + (notes.length - 1) + ' Hinweise zeigen'}</button>` : ''}
       <div class="paper"><div class="sheet">
         <div class="month"><button type="button" class="step" data-act="month" data-arg="-1" aria-label="Monat zurück">${BACK}</button><button type="button" class="month-name" data-act="month" data-arg="0">${esc(monthName(ym))}</button><button type="button" class="step flip" data-act="month" data-arg="1" aria-label="Monat vor">${BACK}</button></div>
         ${whatIf ? '<p class="hint center">Tippe Posten an, um sie wegzudenken. Gespeichert wird nichts.</p>' : ''}
         ${DB.items.length ? '' : '<p class="empty">Dein Bon ist noch leer. Trag dein Gehalt und deine festen Kosten ein oder lies sie aus einer Bankdatei ein.</p>'}
         ${['in', 'fix', 'abo', 'save'].map((k) => section(k, t)).join('<div class="tear"></div>')}
-        <div class="total" aria-live="polite"><span>${t.rest < 0 ? 'Fehlt' : 'Bleibt'}</span><strong class="${text.length > 9 ? 'long' : ''}${t.rest < 0 ? ' minus' : ''}">${amt(text)}</strong></div>
+        <div class="total" aria-live="polite"><span>${t.rest < 0 ? 'Fehlt' : 'Bleibt'}${biz ? ' privat' : ''}</span><strong class="${text.length > 9 ? 'long' : ''}${t.rest < 0 ? ' minus' : ''}">${amt(text)}</strong></div>
         ${whatIf && off.size ? `<p class="center strong">${amt(signed(t.rest - real.rest))} im Monat, ${amt(signed((t.rest - real.rest) * 12))} im Jahr</p>` : ''}
         ${t.save && t.in ? `<p class="line"><span>Sparquote</span><span>${rate} %</span></p>` : ''}
+        ${biz ? `<div class="tear"></div><h2 class="band-link"><button type="button" class="band biz" data-act="go" data-arg="geschaeft"><span>Geschäftlich</span><span>${biz.n ? amt(signed(biz.net)) : 'öffnen'}${NEXT}</span></button></h2>
+        ${biz.n ? `<ul>${biz.in ? `<li><button type="button" class="row" data-act="go" data-arg="geschaeft"><span class="name">Einnahmen</span><span>${amt(num(biz.in))}</span></button></li>` : ''}${biz.out ? `<li><button type="button" class="row" data-act="go" data-arg="geschaeft"><span class="name">Ausgaben</span><span>${amt('−' + num(biz.out))}</span></button></li>` : ''}</ul>${Biz.tax(biz.net) ? `<p class="line soft in"><span>Steuerrücklage, ${DB.biz.tax} %</span><span>${amt(num(Biz.tax(biz.net)))}</span></p>` : ''}
+        <div class="total small"><span>Zusammen</span><strong>${amt(both)}</strong></div>` : '<p class="line soft in">In diesem Monat noch nichts erfasst.</p>'}` : ''}
         ${!whatIf && owed.length ? `<div class="tear"></div><h2 class="band people"><span>Gemeinsame Kosten</span><button type="button" class="band-add" data-act="go" data-arg="personen">verwalten</button></h2><ul>${owed.map(([p, n]) => { return `<li><button type="button" class="row" data-act="go" data-arg="person|${esc(p.id)}"><span class="name">${n < 0 ? 'Du an ' + esc(p.name) : n ? esc(p.name) + ' an dich' : 'Du und ' + esc(p.name)}</span><span${n ? '' : ' class="soft"'}>${n ? amt(num(Math.abs(n))) : 'gleicht sich aus'}</span></button></li>`; }).join('')}</ul>` : ''}
         ${done.length ? `<p class="line soft"><span>Ausgelaufen</span><span>${done.map((x) => `<button type="button" class="inline" data-act="edit" data-arg="${x.id}">${esc(x.name)}</button>`).join(' ')}</span></p>` : ''}
         ${DB.items.length ? `<button type="button" class="outline" data-act="whatif">${whatIf ? 'Wieder normal zeigen' : 'Was wäre, wenn …'}</button>` : ''}
@@ -181,7 +190,7 @@ const UI = (() => {
     const check = (k, label, on = f[k]) => `<label class="check"><input type="checkbox" data-f="${k}" id="f-${k}" data-re${on ? ' checked' : ''}><span>${esc(label)}</span></label>`;
     const card = (id, title, info, body) => `<details class="card" data-card="${id}"${f.open.includes(id) ? ' open' : ''}><summary><span>${esc(title)}</span><span class="info">${esc(info)}</span></summary><div class="card-body">${body}</div></details>`;
     return `<form data-form="item" class="paper" autocomplete="off" novalidate><div class="sheet">${head(f.id ? 'Posten bearbeiten' : 'Neuer Posten')}
-      <div class="types" role="group" aria-label="Art">${Object.entries(TYPES).map(([k, t]) => `<button type="button" class="band ${k}" data-act="type" data-arg="${k}" aria-pressed="${f.type === k}">${t.one}</button>`).join('')}</div>
+      <div class="types" role="group" aria-label="Art">${Object.entries(TYPES).map(([k, t]) => `<button type="button" class="band ${k}" data-act="type" data-arg="${k}" aria-pressed="${f.type === k}">${t.one}</button>`).join('')}${DB.biz.on && !f.id ? '<button type="button" class="band biz" data-act="toBiz" aria-pressed="false">Geschäftlich</button>' : ''}</div>
       ${field('Name', input('name', `maxlength="60" placeholder="${{ in: 'z. B. Gehalt', fix: 'z. B. Miete', abo: 'z. B. Netflix', save: 'z. B. ETF-Sparplan' }[f.type]}"`))}
       ${field(f.shares.length + f.extra && money ? 'Vollpreis in Euro' : 'Betrag in Euro', input('amount', 'class="big" inputmode="decimal" maxlength="12" placeholder="0,00"'))}
       ${field('Wie oft?', `<select id="f-rhythm" data-f="rhythm" data-re>${opt([...RHYTHMS, ['x', 'anderer Rhythmus …']], custom ? 'x' : f.every + f.unit)}</select>`)}
@@ -234,24 +243,46 @@ const UI = (() => {
     I.rows = rows; I.bad = bad;
     I.ok = rows.length > 0;
     if (!I.ok) return;
-    I.transfers = Bank.transfers(rows, DB.rules);
-    I.shares = Bank.shares(rows, DB.rules, (row) => !!People.inBank({ name: row.name, type: 'in' }));
+    I.transfers = []; I.shares = [];
+    I.over ||= new Map(); I.keep ||= new Set(); I.singles ||= new Set();
+    const both = [...new Set(rows.map((r) => r.date.slice(0, 7)))].filter((k) => DB.months[k]);
+    I.both = both.length;
+    // Monate aus älteren Versionen oder von Hand: Welche Buchungen darin stecken, weiß die App nicht
+    I.blind = both.filter((k) => !DB.months[k].seen || DB.months[k].gaps).length;
+    I.mode = both.length && !I.blind ? 'add' : 'set';
     recount();
-    I.pickMonths = new Set(Object.keys(I.months).filter((k) => !DB.months[k] ? !I.months[k].partial : I.months[k].n >= DB.months[k].n && !I.months[k].partial));
+    pickDefault();
   };
+  const pickDefault = () => { I.pickMonths = new Set(Object.keys(I.months).filter((k) => { const old = DB.months[k], m = I.months[k]; return !old ? !m.partial : I.mode === 'add' ? I.next[k].added + I.next[k].moved > 0 : m.n >= old.n && !m.partial; })); };
+  const isMine = (row) => !!People.inBank({ name: row.name, type: 'in' });
+  const inMonthRows = (k) => I.rows.filter((r) => r.date.startsWith(k));
   const recount = () => {
+    // Geschäftliches zuerst. Was dort landet, steht für nichts anderes mehr zur Wahl.
+    Biz.scan(I.rows, I.over, isMine);
+    const rest = I.rows.filter((r) => !r.biz), carry = (old, now) => now.map((t) => { const o = old.find((x) => x.key === t.key); return o ? { ...t, on: o.on, first: o.first, why: o.why || t.why } : t; });
+    I.transfers = carry(I.transfers, Bank.transfers(rest, DB.rules));
+    I.shares = carry(I.shares, Bank.shares(rest, DB.rules, isMine));
     const rules = { ...DB.rules };
     // Nur eigene Entscheidungen gehen als Regel ein, nicht was die App selbst vermutet
     I.transfers.forEach((t) => { if (t.on !== t.first) Bank.setRule(rules, t.key, { type: t.on ? 'save' : 'none' }); });
     const shared = new Set(I.shares.filter((t) => t.on).map((t) => t.key));
     const kept = new Map((I.found || []).map((s) => [s.key + '|' + s.n + '|' + s.cents, s]));
     // Der Anteil anderer ist keine Einkunft und wird deshalb nicht vorgeschlagen
-    I.found = Bank.find(I.rows, { ...DB, rules }).filter((s) => s.known || s.type !== 'in' || !shared.has(s.key)).map((s) => {
+    I.found = Bank.find(rest, { ...DB, rules }).filter((s) => s.known || s.type !== 'in' || !shared.has(s.key)).map((s) => {
       const o = kept.get(s.key + '|' + s.n + '|' + s.cents);
       const person = !s.known && (s.type === 'in' || !s.changed) ? People.inBank(s) : null;
       return { ...s, person: person ? person.name : '', pick: o && o.touched ? o.pick : person ? '' : s.known ? (s.changed ? 'yes' : 'known') : s.conf === 'sicher' ? 'yes' : '', touched: !!(o && o.touched), name: o ? o.name : s.name };
     });
-    I.months = Bank.monthly(I.rows, new Set(I.transfers.filter((t) => t.on).map((t) => t.key)), shared);
+    I.saves = new Set(I.transfers.filter((t) => t.on).map((t) => t.key));
+    I.shared = shared;
+    I.months = Bank.monthly(I.rows, I.saves, shared);
+    I.next = Object.fromEntries(Object.entries(I.months).map(([k, m]) => {
+      const old = DB.months[k];
+      if (!old) return [k, { m, added: m.n, moved: 0 }];
+      if (I.mode === 'add') return [k, Bank.extend(old, m, inMonthRows(k), I.saves, shared)];
+      // Beim Ersetzen bleiben geschäftliche Buchungen von anderen Konten außen vor
+      return [k, { m: { ...m, seen: { ...Object.fromEntries(Object.entries(old.seen || {}).filter(([, v]) => v === 'b')), ...m.seen } }, added: 0, moved: 0 }];
+    }));
   };
   const readBank = async (file) => {
     try {
@@ -263,8 +294,57 @@ const UI = (() => {
     } catch (e) { I = null; toast(e.message === 'xls' ? 'Das alte Excel-Format .xls geht nicht. Speichere die Datei als .xlsx oder CSV.' : 'Diese Datei lässt sich nicht lesen. Nimm den CSV- oder Excel-Export deiner Bank.'); }
     if (view === 'import') drawPanel(); else go('import');
   };
+  /* Geschäftliche Buchungen in der Bankdatei */
+  const onBon = (r) => DB.items.find((x) => x.counted && x.key && x.key.split('#')[0] === r.base && (x.type === 'in') === (r.cents > 0) && Math.abs(x.cents - Math.abs(r.cents)) <= x.cents * 0.05);
+  const bizText = (r) => r.text && norm(r.text) !== norm(r.name) ? `<span class="ref">„${esc(r.text.length > 70 ? r.text.slice(0, 68) + ' …' : r.text)}“</span>` : '';
+  const whyOf = (r) => r.word && Biz.tokens(r.word.text).every((t) => Biz.tokens(r.name).includes(t)) ? 'dein Stichwort' : r.why;
+  const wordOffer = (list) => { const lead = list.find((r) => W && W.fp === r.fp) || list.find((r) => r.biz && !r.word && ['maybe', 'pick'].includes(r.group)); return !lead || !lead.biz ? '' : W && W.fp === lead.fp ? wordEditor() : `<button type="button" class="text sub-act" data-act="wordFor" data-arg="${lead.fp}">Künftig automatisch erkennen</button>`; };
+  const bizRow = (r, single = true) => `<label class="check wide"><input type="checkbox" id="bz-${r.fp}" data-biz="${r.fp}"${r.biz ? ' checked' : ''}><span class="grow">${single ? esc(r.name) + bizText(r) : german(r.date) + bizText(r)}${single ? `<small>${esc([german(r.date), whyOf(r)].filter(Boolean).join(', '))}</small>` : ''}</span><span>${amt(signed(r.cents))}</span></label>${single ? wordOffer([r]) : ''}`;
+  // Mehrere Buchungen desselben Namens: ein Haken für alle, einzeln aufklappbar
+  const bizGroups = (rows) => {
+    const by = new Map();
+    rows.forEach((r) => { const k = Biz.keyOf(r).split('#')[0]; if (!by.has(k)) by.set(k, []); by.get(k).push(r); });
+    return [...by.values()].map((l) => {
+      if (l.length === 1) return bizRow(l[0]);
+      const on = l.filter((r) => r.biz).length, id = 'bg-' + l[0].fp;
+      return `<label class="check wide"><input type="checkbox" id="${id}" data-biz="${l.map((r) => r.fp).join(' ')}"${on === l.length ? ' checked' : ''}${on && on < l.length ? ' data-half' : ''}><span class="grow">${esc(l[0].name)}<small>${esc([on && on < l.length ? on + ' von ' + l.length + ' Buchungen' : l.length + ' Buchungen', whyOf(l[0])].filter(Boolean).join(', '))}</small></span><span>${amt(signed(l.reduce((t, r) => t + r.cents, 0)))}</span></label>
+        <details class="proof singles" data-card="${id}"${I.singles.has(id) ? ' open' : ''}><summary>Einzeln ansehen</summary>${l.map((r) => bizRow(r, false)).join('')}</details>${wordOffer(l)}`;
+    });
+  };
+  const bizOthers = () => { const q = Biz.tokens(I.q || ''), list = I.rows.filter((r) => !r.group && q.every((t) => (r.tok || []).some((h) => h.startsWith(t)))).reverse(); return (list.slice(0, 30).map((r) => bizRow(r)).join('') || '<p>Nichts gefunden.</p>') + (list.length > 30 ? `<p class="hint">Es gibt ${list.length - 30} weitere. Grenze sie mit der Suche ein.</p>` : ''); };
+  const drawBizImport = () => {
+    const by = (g) => I.rows.filter((r) => r.group === g).reverse(), done = by('done').length, sure = by('sure'), pick = by('pick'), maybe = by('maybe'), others = I.rows.filter((r) => !r.group).length, known = bizGroups(sure);
+    const plan = [...new Map(I.rows.filter((r) => r.biz && r.group !== 'done').map(onBon).filter(Boolean).map((x) => [x.id, x])).values()];
+    return `<h3 class="band biz">Geschäftlich?</h3><p class="hint">Haken heißt: Das gehört zu einem Nebenprojekt und zählt nicht zu deinem privaten Geld.</p>
+      ${sure.length ? `<h4>Erkannt</h4>${known.slice(0, 8).join('')}${known.length > 8 ? `<details class="card" data-card="sure"${I.sure ? ' open' : ''}><summary><span>Weitere erkannte</span><span class="info">${known.length - 8}</span></summary><div class="card-body">${known.slice(8).join('')}</div></details>` : ''}` : ''}
+      ${maybe.length ? `<h4>Könnte dazugehören</h4><p class="hint">Hak an, was stimmt.</p>${bizGroups(maybe).slice(0, 20).join('')}` : ''}
+      ${pick.length ? `<h4>Von dir ausgewählt</h4>${bizGroups(pick).join('')}` : ''}
+      ${!sure.length && !maybe.length && !pick.length ? `<p>${done ? 'Nichts Neues erkannt.' : 'Nichts erkannt. Such die Buchungen einmal heraus, danach findet die App sie selbst.'}</p>` : ''}
+      ${done ? `<p class="hint">${done === 1 ? '1 Buchung ist' : done + ' Buchungen sind'} schon erfasst.</p>` : ''}
+      ${plan.map((x) => `<label class="check"><input type="checkbox" data-keep="${x.id}"${I.keep.has(x.id) ? '' : ' checked'}><span>„${esc(x.name)}“ auf dem Bon nicht mehr privat mitrechnen<small>Sonst zählt der Posten doppelt.</small></span></label>`).join('')}
+      ${others ? `<details class="card" data-card="biz"${I.bizOpen ? ' open' : ''}><summary><span>Andere Buchung suchen</span><span class="info">${others}</span></summary><div class="card-body"><input class="search" id="biz-q" type="search" value="${esc(I.q || '')}" placeholder="Name oder Betreff" aria-label="Buchung suchen"><div id="biz-list">${bizOthers()}</div></div></details>` : ''}
+      <div class="tear"></div>`;
+  };
+  // Stichwort anlegen oder ändern. W.fp ist die Buchung, von der es ausgeht.
+  const wordPreview = () => {
+    const w = { text: W.text, side: W.side }, bad = Biz.problem(W.text, W.id);
+    if (bad) return esc(bad);
+    const from = I && I.rows ? I.rows : DB.biz.entries, list = from.filter((r) => Biz.hits(w, r)), names = [...new Set(list.map((r) => r.name))], row = W.fp && I && I.rows.find((r) => r.fp === W.fp);
+    if (row && !list.includes(row)) return 'Passt nicht mehr auf die gewählte Buchung.';
+    const where = I && I.rows ? 'in dieser Datei' : 'bei den erfassten';
+    return !list.length ? `Trifft noch keine Buchung ${where}.` : `Trifft ${list.length === 1 ? '1 Buchung' : list.length + ' Buchungen'} ${where}: ${esc(names.slice(0, 3).join(', '))}${names.length > 3 ? ' und ' + (names.length - 3) + ' weitere. Das ist recht allgemein.' : '.'}`;
+  };
+  const wordEditor = () => {
+    const row = W.fp && I && I.rows.find((r) => r.fp === W.fp), a = row ? Biz.general(row.name) || row.name : '', b = row ? Biz.general(row.text) : '';
+    return `<div class="editor">${field('Woran erkennen?', `<input id="w-text" maxlength="60" value="${esc(W.text)}" placeholder="Name oder Wort">`)}
+      ${row ? `<div class="chips">${a ? `<button type="button" class="chip" data-act="wordFill" data-arg="${esc(a)}" aria-pressed="${norm(W.text) === norm(a)}">Name</button>` : ''}${b && norm(b) !== norm(a) ? `<button type="button" class="chip" data-act="wordFill" data-arg="${esc(b)}" aria-pressed="${norm(W.text) === norm(b)}">Betreff ohne Datum</button>` : ''}</div>` : ''}
+      <div class="sides" role="group" aria-label="Gilt für">${[['both', 'Beides'], ['in', 'Einnahmen'], ['out', 'Ausgaben']].map(([k, t]) => `<button type="button" class="chip" data-act="wordSide" data-arg="${k}" aria-pressed="${W.side === k}">${t}</button>`).join('')}</div>
+      <button type="button" class="text" id="w-digits" data-act="wordDigits"${/\d/.test(W.text) ? '' : ' hidden'}>Zahlen und Datum entfernen</button>
+      <p class="hint" id="w-preview" aria-live="polite">${wordPreview()}</p>
+      <div class="pair"><button type="button" class="primary" data-act="wordSave">Merken</button><button type="button" class="outline" data-act="wordStop">Abbrechen</button></div>${W.id ? '<button type="button" class="text danger" data-act="wordDrop">Stichwort löschen</button>' : ''}</div>`;
+  };
   const drawImport = () => {
-    if (!I) return `<div class="paper"><div class="sheet">${head('Bankdatei einlesen')}<p>Lade den Umsatz-Export aus deinem Online-Banking, als CSV oder Excel. Am besten über mehrere Monate, dann erkennt die App auch, was sich wiederholt.</p><div class="stack"><button type="button" class="primary" data-act="pick" data-arg="bank">Datei wählen</button>${demo ? '<button type="button" class="outline" data-act="sample">Musterdatei einlesen</button>' : ''}<button type="button" class="text" data-act="saveSample">Musterdatei herunterladen</button></div><p class="hint">Die Datei wird nur auf diesem Gerät gelesen und nicht gespeichert. Behalten werden nur die Posten, die du annimmst, und die Monatssummen.</p></div></div>`;
+    if (!I) return `<div class="paper"><div class="sheet">${head('Bankdatei einlesen')}<p>Lade den Umsatz-Export aus deinem Online-Banking, als CSV oder Excel. Am besten über mehrere Monate, dann erkennt die App auch, was sich wiederholt.</p><div class="stack"><button type="button" class="primary" data-act="pick" data-arg="bank">Datei wählen</button>${demo ? '<button type="button" class="outline" data-act="sample">Musterdatei einlesen</button>' : ''}<button type="button" class="text" data-act="saveSample">Musterdatei herunterladen</button></div><p class="hint">Die Datei wird nur auf diesem Gerät gelesen und nicht gespeichert. Behalten werden nur die Posten, die du annimmst, und die Monatssummen${DB.biz.on ? ', dazu deine geschäftlichen Buchungen' : ''}.</p></div></div>`;
     const cols = [['', 'nicht vorhanden'], ...I.src.head.map((h, i) => [i, h || 'Spalte ' + (i + 1)])];
     const mapping = `<details class="card" data-card="cols"${I.columns ? ' open' : ''}><summary><span>Spalten</span><span class="info">${!I.ok ? 'bitte zuordnen' : I.recalled ? 'gemerkt' : 'erkannt'}</span></summary><div class="card-body">${Object.entries(Bank.FIELDS).map(([k, [label]]) => field(label, `<select data-map="${k}">${opt(cols, I.src.map[k] ?? '')}</select>`)).join('')}<p class="hint">Nötig sind Datum und Betrag (oder Soll und Haben). Empfänger und Verwendungszweck machen die Vorschläge besser. Die Zuordnung merkt sich die App für diese Bank.</p></div></details>`;
     if (!I.ok) return `<div class="paper"><div class="sheet">${head('Bankdatei einlesen')}<p>Ich finde in <strong>${esc(I.name)}</strong> keine Buchungen. Welche Spalte ist welche?</p>${mapping}<button type="button" class="text" data-act="pick" data-arg="bank">Andere Datei wählen</button></div></div>`;
@@ -277,6 +357,10 @@ const UI = (() => {
     return `<div class="paper"><div class="sheet">${head('Bankdatei einlesen')}
       <p class="line"><span>${I.rows.length} Buchungen${I.bad ? `, ${I.bad} Zeilen übersprungen` : ''}</span><span>${german(I.rows[0].date)}<br>bis ${german(I.rows[I.rows.length - 1].date)}</span></p>
       ${mapping}
+      ${I.both ? `<h3 class="ask-mode">${I.both === 1 ? 'Einen dieser Monate' : I.both + ' dieser Monate'} hast du schon gespeichert</h3>
+      <div class="sides two" role="group" aria-label="Umgang mit gespeicherten Monaten"><button type="button" class="chip" data-act="mode" data-arg="add" aria-pressed="${I.mode === 'add'}">Ergänzen</button><button type="button" class="chip" data-act="mode" data-arg="set" aria-pressed="${I.mode === 'set'}">Ersetzen</button></div>
+      <p class="hint">${I.mode === 'set' ? 'Diese Monate werden mit der Datei neu berechnet.' + (I.blind ? ' Das ist einmal nötig, weil die App bei älteren Einträgen nicht weiß, welche Buchungen darin stecken. Danach kannst du ergänzen.' : ' Was von einem anderen Konto stammt, fällt dabei weg.') : I.blind ? 'Vorsicht: Bei ' + (I.blind === 1 ? 'einem Monat' : I.blind + ' Monaten') + ' weiß die App nicht, was schon drin ist, und zählt alles dazu. Nimm das nur für ein zweites Konto.' : 'Nur neue Buchungen kommen dazu, nichts zählt doppelt. Das passt auch für ein zweites Konto.'}</p><div class="tear"></div>` : ''}
+      ${DB.biz.on ? drawBizImport() : ''}
       <h3 class="band save">Zurückgelegt?</h3><p class="hint">Haken heißt: Das ist gespart, nicht ausgegeben. Die App merkt sich das fürs nächste Mal.</p>
       ${saves.map(transfer).join('') || '<p>Keine Ansparung erkannt.</p>'}
       ${others.length ? `<details class="card" data-card="others"${I.others ? ' open' : ''}><summary><span>Weitere Überweisungen</span><span class="info">${others.length}</span></summary><div class="card-body">${others.slice(0, 60).map(transfer).join('')}</div></details>` : ''}
@@ -288,15 +372,16 @@ const UI = (() => {
       <h3 class="band abo">Regelmäßige Zahlungen</h3>
       ${span ? '<p class="hint">Die Datei umfasst nur einen Monat. Wiederholungen erkennt die App erst ab zwei Monaten, deshalb siehst du hier nur Vermutungen.</p>' : ''}
       ${fresh.length ? '' : '<p>Nichts Neues gefunden.</p>'}
-      ${fresh.map((s) => `<article class="found ${s.type}${s.pick === 'no' ? ' no' : ''}"><div class="found-top"><input data-sname="${s.id}" value="${esc(s.name)}" maxlength="60" aria-label="Name"><strong>${amt(num(s.cents))}</strong></div>${refLine(s)}<p class="hint">${s.changed ? `Bisher ${amt(num(s.old))}. Übernehmen ändert den Betrag.` : esc([rhythmText(s), s.n > 1 ? s.n + ' × gefunden' : 'erst 1 × gefunden', s.vary ? 'Betrag schwankt, mittlerer Wert' : '', s.split ? 'an ' + s.rowsName : '', /^Betreff/.test(s.why || '') ? '' : s.why].filter(Boolean).join(', '))}${s.rise && !s.changed ? `, vorher ${amt(num(s.rise.cents))}` : ''}</p>${s.person ? `<p class="strong">${s.type === 'in' ? 'Das ist wohl der Anteil von ' + esc(s.person) + '. Er ist auf deinem Bon schon abgezogen, also besser ablehnen.' : 'Das ist wohl dein Anteil an ' + esc(s.person) + '. Er steckt schon in den geteilten Posten, also besser ablehnen.'}</p>` : ''}${proof(s)}<div class="found-actions">${s.known ? '' : `<select data-stype="${s.id}" aria-label="Art">${opt(s.type === 'in' ? [['in', 'Einkunft']] : [['fix', 'Fixkosten'], ['abo', 'Abo'], ['save', 'Ansparung']], s.type)}</select>`}<button type="button" data-act="pickYes" data-arg="${s.id}" aria-pressed="${s.pick === 'yes'}">Annehmen</button><button type="button" data-act="pickNo" data-arg="${s.id}" aria-pressed="${s.pick === 'no'}">Ablehnen</button></div></article>`).join('')}
+      ${fresh.map((s) => `<article class="found ${s.type}${s.pick === 'no' ? ' no' : ''}"><div class="found-top"><input data-sname="${s.id}" value="${esc(s.name)}" maxlength="60" aria-label="Name"><strong>${amt(num(s.cents))}</strong></div>${refLine(s)}<p class="hint">${s.changed ? `Bisher ${amt(num(s.old))}. Übernehmen ändert den Betrag.` : esc([rhythmText(s), s.n > 1 ? s.n + ' × gefunden' : 'erst 1 × gefunden', s.vary ? 'Betrag schwankt, mittlerer Wert' : '', s.split ? 'an ' + s.rowsName : '', /^Betreff/.test(s.why || '') ? '' : s.why].filter(Boolean).join(', '))}${s.rise && !s.changed ? `, vorher ${amt(num(s.rise.cents))}` : ''}</p>${s.person ? `<p class="strong">${s.type === 'in' ? 'Das ist wohl der Anteil von ' + esc(s.person) + '. Er ist auf deinem Bon schon abgezogen, also besser ablehnen.' : 'Das ist wohl dein Anteil an ' + esc(s.person) + '. Er steckt schon in den geteilten Posten, also besser ablehnen.'}</p>` : ''}${proof(s)}<div class="found-actions">${s.known ? '' : `<select data-stype="${s.id}" aria-label="Art">${opt([...(s.type === 'in' ? [['in', 'Einkunft']] : [['fix', 'Fixkosten'], ['abo', 'Abo'], ['save', 'Ansparung']]), ...(DB.biz.on ? [['biz', 'Geschäftlich']] : [])], s.type)}</select>`}<button type="button" data-act="pickYes" data-arg="${s.id}" aria-pressed="${s.pick === 'yes'}">Annehmen</button><button type="button" data-act="pickNo" data-arg="${s.id}" aria-pressed="${s.pick === 'no'}">Ablehnen</button></div></article>`).join('')}
       ${known ? `<p class="hint">${known === 1 ? '1 Posten steht' : known + ' Posten stehen'} schon unverändert auf deinem Bon.</p>` : ''}
       <div class="tear"></div>
       <h3 class="band in">Monate für den Rückblick</h3>
-      ${Object.keys(I.months).sort().map((k) => { const m = I.months[k]; return `<label class="check wide"><input type="checkbox" data-month="${k}"${I.pickMonths.has(k) ? ' checked' : ''}><span class="grow">${esc(monthName(k))}<small>${esc([m.partial ? 'wohl unvollständig' : '', DB.months[k] ? 'ersetzt den gespeicherten Stand' : ''].filter(Boolean).join(', '))}</small></span><span class="${m.in - m.out < 0 ? 'minus' : ''}">${amt(signed(m.in - m.out))}</span></label>`; }).join('')}
+      ${DB.biz.on ? '<p class="hint">Ohne deine geschäftlichen Buchungen.</p>' : ''}
+      ${Object.keys(I.months).sort().map((k) => { const old = DB.months[k], { m, added, moved } = I.next[k]; return `<label class="check wide"><input type="checkbox" id="mo-${k}" data-month="${k}"${I.pickMonths.has(k) ? ' checked' : ''}><span class="grow">${esc(monthName(k))}<small>${esc([m.partial ? 'wohl unvollständig' : '', !old ? '' : I.mode === 'set' ? 'ersetzt den gespeicherten Stand' : added || moved ? [added && added + ' neu', moved && moved + ' anders zugeordnet'].filter(Boolean).join(', ') : 'nichts Neues'].filter(Boolean).join(', '))}</small></span><span class="${m.in - m.out < 0 ? 'minus' : ''}">${amt(signed(m.in - m.out))}</span></label>`; }).join('')}
       <div class="stack stick"><button type="button" class="primary" data-act="importDone">${esc(importLabel())}</button></div><button type="button" class="text" data-act="importStop">Verwerfen</button>
     </div></div>`;
   };
-  const importLabel = () => { const a = I.found.filter((s) => s.pick === 'yes').length, b = I.pickMonths.size; return a + b ? 'Übernehmen: ' + [a && (a === 1 ? '1 Posten' : a + ' Posten'), b && (b === 1 ? '1 Monat' : b + ' Monate')].filter(Boolean).join(', ') : 'Nur Markierungen merken'; };
+  const importLabel = () => { const a = I.found.filter((s) => s.pick === 'yes').length, b = I.pickMonths.size, c = I.rows.filter((r) => r.biz && r.group !== 'done').length; return a + b + c ? 'Übernehmen: ' + [a && (a === 1 ? '1 Posten' : a + ' Posten'), c && c + ' geschäftlich', b && (b === 1 ? '1 Monat' : b + ' Monate')].filter(Boolean).join(', ') : 'Nur Markierungen merken'; };
   const importDone = async () => {
     DB.mappings[I.src.sign] = { ...I.src.map };
     I.transfers.forEach((t) => { const name = t.split && t.ref ? t.name + ': ' + t.ref : t.name; if (t.on) Bank.setRule(DB.rules, t.key, { type: 'save', name }); else if (t.why || (DB.rules[t.key] && DB.rules[t.key].type !== 'share')) Bank.setRule(DB.rules, t.key, { type: 'none', name }); });
@@ -311,52 +396,110 @@ const UI = (() => {
       const x = cleanItem({ type: s.type, name: s.name, cents: s.cents, every: s.every, unit: s.unit, next: s.next, cat: knownCat(s.type, s.cat), key: s.key, sig: s.sig, ref: s.ref, history: s.rise ? [s.rise] : [] });
       if (x) { DB.items.push(x); Bank.setRule(DB.rules, s.key, { type: s.type, name: x.name }); }
     });
-    I.pickMonths.forEach((k) => { DB.months[k] = I.months[k]; });
-    const text = importLabel().replace('Übernehmen: ', ''), jump = I.pickMonths.size && !I.found.some((s) => s.pick === 'yes');
+    const text = importLabel().replace('Übernehmen: ', ''), some = I.found.some((s) => s.pick === 'yes'), jump = I.pickMonths.size && !some, biz = I.rows.filter((r) => r.biz && r.group !== 'done');
+    Object.keys(I.months).forEach((k) => {
+      if (I.pickMonths.has(k)) { DB.months[k] = I.next[k].m; return; }
+      // Nicht übernommene Monate: nur umbuchen, was jetzt geschäftlich ist, sonst stünde es doppelt da
+      const u = DB.months[k] && Bank.extend(DB.months[k], null, inMonthRows(k), I.saves, I.shared, true);
+      if (u && u.moved) DB.months[k] = u.m;
+    });
+    I.rows.filter((r) => r.biz && r.group !== 'done').map(onBon).filter((x) => x && !I.keep.has(x.id)).forEach((x) => { x.counted = false; });
+    Biz.apply(I.rows);
     if (!await commit()) return;
     if (I.pickMonths.size) year = [...I.pickMonths].sort().pop().slice(0, 4);
     I = null;
     toast(/^Nur/.test(text) ? 'Markierungen gemerkt.' : text + ' übernommen.');
     leave();
-    if (jump) go('jahr');
+    if (biz.length && !some) { ym = biz[biz.length - 1].date.slice(0, 7); go('geschaeft'); } else if (jump) go('jahr');
   };
 
   /* ---------- Rückblick ---------- */
-  const years = () => [...new Set([...Object.keys(DB.months).map((k) => k.slice(0, 4)), today().slice(0, 4)])].sort();
-  const sumYear = (y) => Object.entries(DB.months).filter(([k]) => k.startsWith(y)).reduce((t, [, m]) => ({ n: t.n + 1, rest: t.rest + m.in - m.out, in: t.in + m.in, out: t.out + m.out, saved: t.saved + m.saved, shared: t.shared + m.shared }), { n: 0, rest: 0, in: 0, out: 0, saved: 0, shared: 0 });
+  const years = () => [...new Set([...Object.keys(DB.months), ...(DB.biz.on ? DB.biz.entries.map((e) => e.date) : [])].map((k) => k.slice(0, 4)).concat(today().slice(0, 4)))].sort();
+  // Zahlen eines Monats für die gewählte Ansicht: alles, privat oder geschäftlich
+  const monthFor = (k, t = tab) => {
+    const m = Biz.month(k), b = DB.biz.on ? Biz.sum(Biz.inMonth(k)) : { n: 0, in: 0, out: 0 };
+    if (t === 'biz') return b.n ? { in: b.in, out: b.out, saved: 0, shared: 0, partial: false } : undefined;
+    return m && t === 'alles' ? { ...m, in: m.in + b.in, out: m.out + b.out } : m;
+  };
+  const sumYear = (y, t = tab) => { const s = { n: 0, rest: 0, in: 0, out: 0, saved: 0, shared: 0 }; for (let i = 1; i < 13; i++) { const m = monthFor(y + '-' + String(i).padStart(2, '0'), t); if (m) { s.n++; s.rest += m.in - m.out; ['in', 'out', 'saved', 'shared'].forEach((k) => { s[k] += m[k]; }); } } return s; };
+  const drawBizYear = (t, prev) => {
+    const top = (sign) => { const by = {}; DB.biz.entries.filter((e) => e.date.startsWith(year) && Math.sign(e.cents) === sign).forEach((e) => { const k = norm(e.name); (by[k] ||= { name: e.name, cents: 0 }).cents += Math.abs(e.cents); }); return Object.values(by).sort((a, b) => b.cents - a.cents); };
+    const list = (title, all) => all.length ? `<div class="tear"></div><h3>${title}</h3>${all.slice(0, 5).map((x) => `<p class="line"><span>${esc(x.name)}</span><span>${amt(num(x.cents))}</span></p>`).join('')}${all.length > 5 ? `<p class="line soft"><span>${all.length - 5} weitere</span><span>${amt(num(all.slice(5).reduce((s, x) => s + x.cents, 0)))}</span></p>` : ''}` : '';
+    return `<div class="tear"></div><p class="line"><span>Einnahmen</span><span>${amt(num(t.in))}</span></p><p class="line"><span>Ausgaben</span><span>${amt('−' + num(t.out))}</span></p>
+      <div class="total"><span>Unterm Strich</span><strong class="${signed(t.rest).length > 8 ? 'long' : ''}${t.rest < 0 ? ' minus' : ''}">${amt(signed(t.rest))}</strong></div>
+      ${Biz.tax(t.rest) ? `<p class="line soft"><span>Steuerrücklage, ${DB.biz.tax} %</span><span>${amt(num(Biz.tax(t.rest)))}</span></p>` : ''}
+      ${prev.n ? `<p class="line"><span>${year - 1}</span><span>${amt(signed(prev.rest))}</span></p>` : ''}
+      ${list('Woher es kam', top(1))}${list('Wofür es ausging', top(-1))}
+      <button type="button" class="outline" data-act="excelBiz">Alle Buchungen als Excel</button>`;
+  };
   const drawYear = () => {
     const all = years();
     if (!all.includes(year)) year = Object.keys(DB.months).sort().pop()?.slice(0, 4) || today().slice(0, 4);
-    const list = Array.from({ length: 12 }, (_, i) => year + '-' + String(i + 1).padStart(2, '0')), t = sumYear(year), prev = sumYear(String(year - 1)), have = list.filter((k) => DB.months[k]);
-    const rest = (k) => DB.months[k].in - DB.months[k].out, max = Math.max(1, ...have.map((k) => Math.abs(rest(k)))), sorted = [...have].sort((a, b) => rest(a) - rest(b)), over = have.filter((k) => rest(k) < 0).length;
-    const full = have.filter((k) => !DB.months[k].partial), text = signed(t.rest);
+    const split = DB.biz.on && DB.biz.entries.length > 0;
+    if (!split) tab = 'alles';
+    const M = Object.fromEntries(Array.from({ length: 12 }, (_, i) => year + '-' + String(i + 1).padStart(2, '0')).map((k) => [k, monthFor(k)])), isBiz = tab === 'biz';
+    const list = Array.from({ length: 12 }, (_, i) => year + '-' + String(i + 1).padStart(2, '0')), t = sumYear(year), prev = sumYear(String(year - 1)), have = list.filter((k) => M[k]);
+    const rest = (k) => M[k].in - M[k].out, max = Math.max(1, ...have.map((k) => Math.abs(rest(k)))), sorted = [...have].sort((a, b) => rest(a) - rest(b)), over = have.filter((k) => rest(k) < 0).length;
+    const full = have.filter((k) => !M[k].partial), text = signed(t.rest);
     const neg = have.some((k) => rest(k) < 0), zero = neg ? 50 : 0, scale = neg ? 50 : 100;
     return `<div class="paper"><div class="sheet">
       <div class="month"><button type="button" class="step" data-act="year" data-arg="-1" aria-label="Jahr zurück"${all.indexOf(year) < 1 ? ' disabled' : ''}>${BACK}</button><h2 class="month-name">Jahresbon ${esc(year)}</h2><button type="button" class="step flip" data-act="year" data-arg="1" aria-label="Jahr vor"${all.indexOf(year) >= all.length - 1 ? ' disabled' : ''}>${BACK}</button></div>
-      <p class="line soft"><span>Tatsächlich übrig</span><span>laut Konto</span></p><div class="tear"></div>
-      ${have.length ? '' : '<p class="empty">Für dieses Jahr ist noch kein Monat gespeichert. Lies eine Bankdatei ein oder trag einen Monat von Hand nach.</p>'}
-      <div class="bars">${list.map((k, i) => { const m = DB.months[k]; if (!m) return `<button type="button" class="bar none" data-act="monthOpen" data-arg="${k}" aria-label="${esc(monthName(k))} eintragen"><span>${MONTHS[i]}</span><span></span><span>–</span></button>`; const r = rest(k), w = Math.abs(r) / max * scale; return `<button type="button" class="bar${r < 0 ? ' neg' : ''}${m.partial ? ' part' : ''}" data-act="monthOpen" data-arg="${k}"><span>${MONTHS[i]}</span><svg aria-hidden="true" width="100%" height="20"><rect x="${r < 0 ? zero - w : zero}%" y="1" width="${w}%" height="18"></rect><rect class="axis" x="${zero}%" y="0" width="1" height="20"></rect></svg><span>${amt((r > 0 ? '+' : '') + Math.round(r / 100).toLocaleString('de-DE').replace('-', '−'))}</span></button>`; }).join('')}</div>
-      ${have.length ? `<div class="tear"></div>
-      ${full.length > 1 ? `<p class="line"><span>Teuerster Monat</span><span>${esc(monthName([...full].sort((a, b) => DB.months[b].out - DB.months[a].out)[0], false))}</span></p><p class="line"><span>Günstigster Monat</span><span>${esc(monthName([...full].sort((a, b) => DB.months[a].out - DB.months[b].out)[0], false))}</span></p>` : ''}
+      ${split ? `<div class="sides" role="group" aria-label="Ansicht">${[['alles', 'Alles'], ['privat', 'Privat'], ['biz', 'Geschäftlich']].map(([k, n]) => `<button type="button" class="chip" data-act="tab" data-arg="${k}" aria-pressed="${tab === k}">${n}</button>`).join('')}</div>` : ''}
+      <p class="line soft"><span>${isBiz ? 'Einnahmen minus Ausgaben' : 'Tatsächlich übrig'}</span><span>${isBiz ? 'je Monat' : 'laut Konto'}</span></p><div class="tear"></div>
+      ${have.length ? '' : `<p class="empty">${isBiz ? 'Für dieses Jahr ist noch nichts Geschäftliches erfasst.' : 'Für dieses Jahr ist noch kein Monat gespeichert. Lies eine Bankdatei ein oder trag einen Monat von Hand nach.'}</p>`}
+      <div class="bars">${list.map((k, i) => { const m = M[k]; if (!m) return `<button type="button" class="bar none" data-act="monthOpen" data-arg="${k}" aria-label="${esc(monthName(k))} eintragen"><span>${MONTHS[i]}</span><span></span><span>–</span></button>`; const r = rest(k), w = Math.abs(r) / max * scale; return `<button type="button" class="bar${r < 0 ? ' neg' : ''}${m.partial ? ' part' : ''}" data-act="monthOpen" data-arg="${k}"><span>${MONTHS[i]}</span><svg aria-hidden="true" width="100%" height="20"><rect x="${r < 0 ? zero - w : zero}%" y="1" width="${w}%" height="18"></rect><rect class="axis" x="${zero}%" y="0" width="1" height="20"></rect></svg><span>${amt((r > 0 ? '+' : '') + Math.round(r / 100).toLocaleString('de-DE').replace('-', '−'))}</span></button>`; }).join('')}</div>
+      ${have.length && isBiz ? drawBizYear(t, prev) : ''}
+      ${have.length && !isBiz ? `<div class="tear"></div>
+      ${full.length > 1 ? `<p class="line"><span>Teuerster Monat</span><span>${esc(monthName([...full].sort((a, b) => M[b].out - M[a].out)[0], false))}</span></p><p class="line"><span>Günstigster Monat</span><span>${esc(monthName([...full].sort((a, b) => M[a].out - M[b].out)[0], false))}</span></p>` : ''}
       <p class="line"><span>Überzogen</span><span>${over} von ${have.length}</span></p>
       <p class="line"><span>Eingang</span><span>${amt(num(t.in))}</span></p><p class="line"><span>Ausgegeben</span><span>${amt(num(t.out))}</span></p>${t.shared ? `<p class="line soft"><span>Anteil anderer, abgezogen</span><span>${amt(num(t.shared))}</span></p>` : ''}
       <div class="total"><span>${t.rest < 0 ? 'Drüber' : 'Übrig'}</span><strong class="${text.length > 9 ? 'long' : ''}${t.rest < 0 ? ' minus' : ''}">${amt(text)}</strong></div>
+      ${split && tab === 'alles' ? `<p class="line"><span>davon privat</span><span>${amt(signed(sumYear(year, 'privat').rest))}</span></p><p class="line"><span>davon geschäftlich</span><span>${amt(signed(t.rest - sumYear(year, 'privat').rest))}</span></p>` : ''}
       <p class="line"><span>davon zurückgelegt</span><span>${amt(num(t.saved))}</span></p>
       ${prev.n ? `<p class="line"><span>${year - 1} (${prev.n === 1 ? '1 Monat' : prev.n + ' Monate'})</span><span>${amt(signed(prev.rest))}</span></p>` : ''}
-      ${have.some((k) => DB.months[k].partial) ? '<p class="hint">Blasse Balken sind unvollständige Monate.</p>' : ''}` : ''}
-      <button type="button" class="${have.length ? 'outline' : 'primary'}" data-act="go" data-arg="import">Bankdatei einlesen</button>
+      ${have.some((k) => M[k].partial) ? '<p class="hint">Blasse Balken sind unvollständige Monate.</p>' : ''}` : ''}
+      <button type="button" class="${Object.keys(DB.months).length ? 'outline' : 'primary'}" data-act="go" data-arg="import">Bankdatei einlesen</button>
     </div></div>`;
   };
   const drawMonth = () => {
-    const k = arg, m = DB.months[k], plan = totals(k), fixed = plan.fix + plan.abo;
+    const k = arg, m = Biz.month(k), biz = DB.biz.on ? Biz.sum(Biz.inMonth(k)) : { n: 0 }, plan = totals(k), fixed = plan.fix + plan.abo;
     const line = (a, b, c = '') => `<p class="line ${c}"><span>${esc(a)}</span><span>${amt(b)}</span></p>`;
     return `<form data-form="month" class="paper" autocomplete="off"><div class="sheet">${head(monthName(k))}
-      ${m ? `${line('Eingang', num(m.in))}${line('Ausgegeben', num(-m.out))}${m.shared ? line('Anteil anderer, abgezogen', num(m.shared), 'soft') : ''}<div class="total"><span>${m.in < m.out ? 'Drüber' : 'Übrig'}</span><strong class="${m.in < m.out ? 'minus' : ''}">${amt(num(m.in - m.out))}</strong></div>${line('davon zurückgelegt', num(m.saved))}${m.out > fixed && fixed ? `<div class="tear"></div>${line('Fixes laut deinem Bon', num(fixed))}${line('Alles andere', num(m.out - fixed))}<p class="hint">Einkäufe, Tanken, Bargeld und was sonst noch über das Konto ging. Gerechnet mit deinen heutigen Posten.${!m.shared && DB.people.some((p) => People.net(p) > 0) ? ' Hier steckt womöglich noch drin, was andere dir erstattet haben. Lies die Bankdatei noch einmal ein, dann wird es abgezogen.' : ''}</p>` : ''}${m.partial ? '<p class="hint">Die Bankdatei deckt diesen Monat wohl nicht ganz ab.</p>' : ''}` : '<p>Für diesen Monat ist noch nichts gespeichert.</p>'}
+      ${m ? `${line('Eingang', num(m.in))}${line('Ausgegeben', num(-m.out))}${m.shared ? line('Anteil anderer, abgezogen', num(m.shared), 'soft') : ''}<div class="total"><span>${m.in < m.out ? 'Drüber' : 'Übrig'}${biz.n ? ' privat' : ''}</span><strong class="${m.in < m.out ? 'minus' : ''}">${amt(num(m.in - m.out))}</strong></div>${line('davon zurückgelegt', num(m.saved))}${m.out > fixed && fixed ? `<div class="tear"></div>${line('Fixes laut deinem Bon', num(fixed))}${line('Alles andere', num(m.out - fixed))}<p class="hint">Einkäufe, Tanken, Bargeld und was sonst noch über das Konto ging. Gerechnet mit deinen heutigen Posten.${!m.shared && DB.people.some((p) => People.net(p) > 0) ? ' Hier steckt womöglich noch drin, was andere dir erstattet haben. Lies die Bankdatei noch einmal ein, dann wird es abgezogen.' : ''}</p>` : ''}${m.partial ? '<p class="hint">Die Bankdatei deckt diesen Monat wohl nicht ganz ab.</p>' : ''}` : '<p>Für diesen Monat ist noch nichts gespeichert.</p>'}
+      ${biz.n ? `<div class="tear"></div><h2 class="band-link"><button type="button" class="band biz" data-act="bizMonth" data-arg="${k}"><span>Geschäftlich</span><span>${amt(signed(biz.net))}${NEXT}</span></button></h2>` : ''}
       <details class="card"${m ? '' : ' open'}><summary><span>${m ? 'Von Hand ändern' : 'Von Hand eintragen'}</span></summary><div class="card-body">${field('Eingang in Euro', `<input id="m-in" inputmode="decimal" value="${m ? plain(m.in) : ''}">`)}${field('Ausgegeben in Euro', `<input id="m-out" inputmode="decimal" value="${m ? plain(m.out) : ''}">`, 'Nur dein Teil: ohne das, was andere dir für geteilte Kosten erstatten.')}${field('Zurückgelegt in Euro', `<input id="m-saved" inputmode="decimal" value="${m ? plain(Math.max(0, m.saved)) : ''}">`)}<p id="form-error" class="error" role="alert" hidden></p><button class="primary">Monat speichern</button></div></details>
       ${m ? '<button type="button" class="text danger" data-act="monthDrop">Monat löschen</button>' : ''}</div></form>`;
   };
 
+  /* ---------- Geschäftlich ---------- */
+  const bizForm = (e) => ({ id: e.id || '', side: e.side || (e.cents < 0 ? 'out' : 'in'), name: e.name || '', amount: e.amount !== undefined ? e.amount : e.cents ? plain(Math.abs(e.cents)) : '', date: e.date || (ym === thisMonth() ? today() : ym + '-01'), bank: !!e.fp, text: e.text || '' });
+  const openBiz = (e) => { G = bizForm(e); gWas = JSON.stringify(G); drawPanel(); $('biz-form').scrollIntoView({ block: 'start' }); if (!G.bank && matchMedia('(pointer: fine)').matches) $('g-name').focus(); };
+  const drawBizForm = () => `<form data-form="biz" id="biz-form" class="editor" autocomplete="off" novalidate><h3>${!G.id ? 'Neue Buchung' : G.bank ? 'Buchung aus der Bankdatei' : 'Buchung ändern'}</h3>
+      ${G.bank ? '' : `<div class="sides two" role="group" aria-label="Art">${[['in', 'Einnahme'], ['out', 'Ausgabe']].map(([k, t]) => `<button type="button" class="chip" data-act="bizSide" data-arg="${k}" aria-pressed="${G.side === k}">${t}</button>`).join('')}</div>`}
+      ${field(G.side === 'in' ? 'Von wem?' : 'Wofür oder an wen?', `<input id="g-name" data-g="name" maxlength="60" value="${esc(G.name)}" placeholder="${G.side === 'in' ? 'z. B. Musterakademie' : 'z. B. Fachbuch'}">`)}
+      ${G.bank ? `<p class="line"><span>${german(G.date)}</span><span>${amt((G.side === 'in' ? '+' : '−') + G.amount)}</span></p>${G.text ? `<p class="ref">„${esc(G.text)}“</p>` : ''}` : `<div class="pair">${field('Betrag in Euro', `<input id="g-amount" data-g="amount" inputmode="decimal" maxlength="12" value="${esc(G.amount)}" placeholder="0,00">`)}${field('Datum', `<input id="g-date" data-g="date" type="date" value="${esc(G.date)}">`)}</div>${G.id ? '' : '<p class="hint">Kommt sie später in der Bankdatei vor, zählt sie trotzdem nur einmal.</p>'}`}
+      <p id="form-error" class="error" role="alert" hidden></p><div class="pair"><button class="primary">Speichern</button><button type="button" class="outline" data-act="bizClose">Abbrechen</button></div>
+      ${G.id ? `<button type="button" class="text${G.bank ? '' : ' danger'}" data-act="bizDrop">${G.bank ? 'Doch privat' : 'Buchung löschen'}</button>` : ''}</form>`;
+  const drawBiz = () => {
+    const list = Biz.inMonth(ym), t = Biz.sum(list), part = (title, sign, total) => { const l = list.filter((e) => Math.sign(e.cents) === sign); return l.length ? `<h3 class="band biz"><span>${title}</span><span>${amt(total)}</span></h3><ul>${l.map((e) => `<li><button type="button" class="row tall" data-act="bizEdit" data-arg="${esc(e.id)}"><span class="name">${esc(e.name)}<small>${esc(german(e.date).slice(0, 6) + (e.text && norm(e.text) !== norm(e.name) ? ', ' + e.text : !e.fp ? ', von Hand' : ''))}</small></span><span>${amt(num(Math.abs(e.cents)))}</span></button></li>`).join('')}</ul>` : ''; };
+    return `<div class="paper"><div class="sheet">${head('Geschäftlich')}
+      <div class="month"><button type="button" class="step" data-act="month" data-arg="-1" aria-label="Monat zurück">${BACK}</button><button type="button" class="month-name" data-act="month" data-arg="0">${esc(monthName(ym))}</button><button type="button" class="step flip" data-act="month" data-arg="1" aria-label="Monat vor">${BACK}</button></div>
+      ${G ? drawBizForm() : ''}
+      ${part('Einnahmen', 1, '+' + num(t.in))}${t.in && t.out ? '<div class="tear"></div>' : ''}${part('Ausgaben', -1, '−' + num(t.out))}
+      ${t.n ? `<div class="total"><span>Unterm Strich</span><strong class="${signed(t.net).length > 8 ? 'long' : ''}${t.net < 0 ? ' minus' : ''}">${amt(signed(t.net))}</strong></div>${Biz.tax(t.net) ? `<p class="line soft"><span>Steuerrücklage, ${DB.biz.tax} %</span><span>${amt(num(Biz.tax(t.net)))}</span></p>` : ''}` : `<p class="empty">${DB.biz.entries.length ? 'In diesem Monat ist nichts erfasst.' : 'Noch nichts erfasst. Lies deine Bankdatei ein, dann schlägt die App passende Buchungen vor. Oder trag sie von Hand ein.'}</p>`}
+      ${G ? '' : `<div class="stack"><button type="button" class="${DB.biz.entries.length ? 'primary' : 'outline'}" data-act="bizNew">Buchung eintragen</button><button type="button" class="${DB.biz.entries.length ? 'outline' : 'primary'}" data-act="go" data-arg="import">Bankdatei einlesen</button></div>
+      <button type="button" class="text" data-act="go" data-arg="namen">Namen und Stichworte${DB.biz.words.length ? ' (' + DB.biz.words.length + ')' : ''}</button>`}</div></div>`;
+  };
+  const drawWords = () => `<div class="paper"><div class="sheet">${head('Namen und Stichworte')}<p class="hint">Kommt eines davon in einer Buchung vor, ordnet die App sie beim Einlesen als geschäftlich zu. Ein Name, eine Firma oder ein Wort aus dem Betreff genügt.</p>
+      ${W && !W.id ? wordEditor() : '<button type="button" class="primary" data-act="wordNew">Hinzufügen</button>'}
+      ${DB.biz.words.length ? `<ul class="people">${DB.biz.words.map((w) => W && W.id === w.id ? `<li>${wordEditor()}</li>` : `<li><button type="button" class="row" data-act="wordEdit" data-arg="${w.id}"><span class="name"><strong>${esc(w.text)}</strong><small>${Biz.SIDES[w.side]}</small></span><span class="soft">ändern</span></button></li>`).join('')}</ul>` : ''}</div></div>`;
+
   /* ---------- Einstellungen ---------- */
+  const BIZ = () => `<div class="tear"></div><h3>Geschäftlich</h3><label class="check"><input type="checkbox" id="biz-on" data-set="biz"${DB.biz.on ? ' checked' : ''}><span>Nebenprojekte getrennt führen</span></label>
+      <p class="hint">${DB.biz.on ? 'Schaltest du den Bereich aus, zählt alles wieder zusammen. Deine Buchungen und Stichworte bleiben gespeichert.' : 'Hält Honorare und Ausgaben deiner Nebenprojekte getrennt von deinem privaten Geld.'}</p>
+      ${DB.biz.on ? `${field('Steuerrücklage', `<select data-set="tax" id="tax">${opt([[0, 'nicht anzeigen'], ...[10, 15, 20, 25, 30, 35, 40, 45, 50].map((n) => [n, n + ' % vom Überschuss'])], DB.biz.tax)}</select>`, 'Eine Merkhilfe, keine Steuerberechnung.')}
+      <div class="stack"><button type="button" class="outline" data-act="go" data-arg="namen">Namen und Stichworte</button>${DB.biz.entries.length ? '<button type="button" class="outline" data-act="excelBiz">Buchungen als Excel</button>' : ''}</div>
+      ${DB.biz.entries.length ? '<button type="button" class="text danger" data-act="bizWipe">Alle geschäftlichen Buchungen löschen</button>' : ''}` : ''}`;
   const LOOK = () => `<div class="tear"></div><h3>Darstellung</h3>${field('Hell oder dunkel', `<select data-set="look" id="look">${opt([['', 'wie auf dem Gerät eingestellt'], ['hell', 'immer hell'], ['dunkel', 'immer dunkel']], Look.get())}</select>`)}`;
   const drawMore = () => {
     const rules = Object.entries(DB.rules).filter(([, r]) => r.type === 'save' || r.type === 'none' || r.type === 'share');
@@ -369,6 +512,7 @@ const UI = (() => {
         <details class="card"><summary><span>Passwort ändern</span></summary><div class="card-body"><form data-form="password">${pw('pw0', 'Bisheriges Passwort', 'current-password')}${pw('pw1', 'Neues Passwort', 'new-password')}${pw('pw2', 'Noch einmal', 'new-password')}<p id="gate-note" class="error" role="alert" hidden></p><button class="primary">Passwort ändern</button></form></div></details>
         <button type="button" class="text" data-act="codeNew">Neuen Ersatzschlüssel erzeugen</button>`)}
       ${block('Sicherung', '<p class="hint">Eine verschlüsselte Datei. Zum Öffnen brauchst du dein Passwort.</p><div class="pair"><button type="button" class="outline" data-act="vaultSave">Speichern</button><button type="button" class="outline" data-act="pick" data-arg="vault">Öffnen</button></div>')}`}
+      ${BIZ()}
       ${block('Gemeinsame Kosten', '<button type="button" class="outline" data-act="go" data-arg="personen">Personen verwalten</button>')}
       ${block('Kategorien', '<button type="button" class="outline" data-act="go" data-arg="kategorien">Kategorien verwalten</button>')}
       ${block('Erinnerung per Mail', `<p class="hint">${Remind.on() && !demo ? 'Aktiv für ' + esc(DB.mail.to) + '.' + (Remind.error() ? ' <span class="error">Zuletzt nicht übertragen: ' + esc(Remind.error()) + '</span>' : '') : 'Schickt dir vor Kündigungsfristen eine Mail, auch wenn die App zu ist.'}</p><button type="button" class="outline" data-act="mailOpen">${Remind.on() && !demo ? 'Ansehen und ändern' : 'Einrichten'}</button>`)}
@@ -421,7 +565,8 @@ const UI = (() => {
   /* ---------- Zeichnen und Wechseln ---------- */
   const drawPanel = () => {
     const el = $('right'), focus = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : '', show = view === 'bon' ? (wide() ? 'jahr' : '') : view;
-    el.innerHTML = show === 'posten' && F ? drawForm() : show === 'import' ? drawImport() : show === 'monat' ? drawMonth() : show === 'mehr' ? drawMore() : show === 'personen' ? drawPeople() : show === 'person' ? drawPerson() : show === 'kategorien' ? drawCats() : show === 'mail' ? drawMail() : show === 'jahr' ? drawYear() : '';
+    el.innerHTML = show === 'posten' && F ? drawForm() : show === 'import' ? drawImport() : show === 'monat' ? drawMonth() : show === 'mehr' ? drawMore() : show === 'geschaeft' ? drawBiz() : show === 'namen' ? drawWords() : show === 'personen' ? drawPeople() : show === 'person' ? drawPerson() : show === 'kategorien' ? drawCats() : show === 'mail' ? drawMail() : show === 'jahr' ? drawYear() : '';
+    el.querySelectorAll('[data-half]').forEach((x) => { x.indeterminate = true; });
     if (focus && $(focus)) $(focus).focus({ preventScroll: true });
   };
   const draw = (top = false) => {
@@ -436,10 +581,16 @@ const UI = (() => {
     drawPanel();
     if (top) { window.scrollTo(0, 0); $('right').scrollTop = 0; }
   };
-  const go = (v, a = '') => { if (v !== 'import' && v !== 'posten') { F = null; I = null; } if (v !== 'posten') F = null; view = v; arg = a; history.pushState({ view: v }, ''); draw(true); };
-  const leave = () => { F = null; I = null; view = 'bon'; arg = ''; draw(true); };
+  const go = (v, a = '') => {
+    G = W = null;
+    // Zurück führt dorthin, wo man herkam
+    if (v === 'geschaeft' && !['geschaeft', 'namen', 'import'].includes(view)) PARENT.geschaeft = view === 'jahr' || view === 'monat' ? 'jahr' : undefined;
+    if (v === 'namen') PARENT.namen = view === 'mehr' ? 'mehr' : 'geschaeft';
+    if (v !== 'import' && v !== 'posten') { F = null; I = null; } if (v !== 'posten') F = null; view = v; arg = a; history.pushState({ view: v }, ''); draw(true); };
+  const leave = () => { F = I = G = W = null; view = 'bon'; arg = ''; draw(true); };
   const guard = (next) => {
     if (F && stateOf(F) !== before) return ask('Änderungen verwerfen?', 'Deine Eingaben sind noch nicht gespeichert.', [{ label: 'Verwerfen', run: () => { F = null; next(); } }], 'Weiter bearbeiten');
+    if (G && JSON.stringify(G) !== gWas) return ask('Buchung verwerfen?', 'Deine Eingaben sind noch nicht gespeichert.', [{ label: 'Verwerfen', run: () => { G = null; next(); } }], 'Weiter bearbeiten');
     if (I && I.ok) return ask('Einlesen abbrechen?', 'Noch ist nichts übernommen.', [{ label: 'Abbrechen und verwerfen', run: () => { I = null; next(); } }], 'Weiter prüfen');
     next();
   };
@@ -457,7 +608,7 @@ const UI = (() => {
     add: (a) => guard(() => { openForm(blank(a || (DB.items.some((x) => x.type === 'in') ? 'fix' : 'in'))); if (matchMedia('(pointer: fine)').matches) $('f-name').focus(); }),
     edit: (a) => guard(() => { const x = item(a); if (!x) return; const n = watch().find((w) => w.id === a); openForm({ ...toForm(x), open: n && ['end', 'use', 'trial'].includes(n.kind) ? 'contract' : '' }); before = stateOf(F); drawPanel(); }),
     discreet: () => setDiscreet(store.get('kassensturz-diskret') !== '1'),
-    month: (a) => { ym = a === '0' ? thisMonth() : shiftMonth(ym, Number(a)); drawBon(); if (view === 'person') drawPanel(); },
+    month: (a) => { ym = a === '0' ? thisMonth() : shiftMonth(ym, Number(a)); drawBon(); if (view === 'person' || view === 'geschaeft') drawPanel(); },
     notes: () => { allNotes = !allNotes; drawBon(); },
     whatif: () => { whatIf = !whatIf; off.clear(); drawBon(); },
     toggle: (a) => { if (off.has(a)) off.delete(a); else off.add(a); drawBon(); },
@@ -473,6 +624,7 @@ const UI = (() => {
     mailOpen: () => guard(async () => { if (!demo && !DB.mail) { DB.mail = { key: Remind.newKey(), to: '', url: '' }; if (!await commit()) return; } go('mail'); }),
     mailScript: async () => { try { await navigator.clipboard.writeText(Remind.script(DB.mail.key)); toast('Skript kopiert.'); } catch { $('script').hidden = false; $('script').focus(); $('script').select(); toast('Markiert. Kopiere es bitte von Hand.'); } },
     mailOff: () => ask('Mail-Erinnerung ausschalten?', 'Geplante Mails werden gelöscht. Das Skript in deinem Google-Konto kannst du danach dort entfernen.', [{ label: 'Ausschalten', run: async () => { try { await Remind.stop(DB.mail); } catch (e) { return toast('Noch nicht ausgeschaltet. ' + e.message); } DB.mail = { ...DB.mail, to: '', url: '' }; if (await commit()) { drawPanel(); toast('Mail-Erinnerung ist aus.'); } } }]),
+    toBiz: () => { const f = F; F = null; go('geschaeft'); openBiz({ side: 'in', name: f.name, amount: f.amount }); },
     type: (a) => { F.type = a; if (!DB.cats[a].includes(F.cat)) F.cat = ''; drawPanel(); },
     members: (a) => { F.extra = Math.min(MAX_MEMBERS - 1 - F.shares.length, Math.max(0, F.extra + Number(a))); if (!F.open.includes('share')) F.open += ' share'; drawPanel(); },
     sharePerson: (a) => {
@@ -501,7 +653,9 @@ const UI = (() => {
     leaveDemo: () => { demo = false; DB = cleanDb(null); F = I = null; whatIf = false; off.clear(); view = 'bon'; gate = Vault.exists() ? '' : 'new'; drawGate(); },
     gate: (a) => { gate = a; note = ''; drawGate(); },
     copyCode: async () => { try { await navigator.clipboard.writeText(pendingCode); toast('Kopiert.'); } catch { toast('Kopieren geht hier nicht. Schreib den Code bitte ab.'); } },
-    codeDone: () => { pendingCode = ''; draw(true); touch(); Cloud.sync(); },
+    codeDone: () => { pendingCode = ''; if (asking) return drawGate(); draw(true); touch(); Cloud.sync(); },
+    bizYes: async () => { const first = asking; asking = false; DB.biz.on = DB.biz.asked = true; if (await commit()) { touch(); Cloud.sync(); if (first) draw(true); else go('geschaeft'); } },
+    bizNo: async () => { const first = asking; asking = false; DB.biz.asked = true; await commit(); touch(); Cloud.sync(); if (first) draw(true); else drawBon(); },
     codeNew: () => ask('Neuen Ersatzschlüssel?', 'Der bisherige gilt dann nicht mehr.', [{ label: 'Erzeugen', run: async () => { const c = await Vault.newCode(DB); Cloud.changed(); showCode(c); } }]),
     bioOpen: async () => { try { enter(await Vault.openWithPasskey()); } catch (e) { say(bioText(e)); } },
     bioAdd: async () => {
@@ -514,6 +668,34 @@ const UI = (() => {
     vaultSave: async () => { await Vault.save(DB); Exchange.offer(new Blob([Vault.text()], { type: 'application/json' }), 'kassensturz-' + today() + '.json'); },
     toAbo: () => Exchange.offer(new Blob([JSON.stringify(Exchange.toAbostapel(), null, 2)], { type: 'application/json' }), 'abostapel-aus-kassensturz.json'),
     excelItems: () => Exchange.offer(Exchange.itemsExcel(), 'kassensturz-' + today() + '.xlsx'),
+    excelBiz: () => Exchange.offer(Exchange.bizExcel(), 'kassensturz-geschaeftlich.xlsx'),
+    tab: (a) => { tab = a; drawPanel(); },
+    mode: (a) => { I.mode = a; recount(); pickDefault(); drawPanel(); },
+    bizMonth: (a) => guard(() => { ym = a; go('geschaeft'); }),
+    bizNew: () => openBiz({}),
+    bizEdit: (a) => guard(() => { const e = DB.biz.entries.find((x) => x.id === a); if (e) openBiz(e); }),
+    bizSide: (a) => { G.side = a; drawPanel(); },
+    bizClose: () => { G = null; drawPanel(); },
+    bizDrop: () => { const id = G.id, bank = G.bank, run = async () => { Biz.drop(new Set([id])); G = null; if (await commit()) { drawBon(); drawPanel(); toast(bank ? 'Zählt jetzt zu deinem privaten Geld.' : 'Gelöscht.'); } }; if (bank) run(); else ask('Buchung löschen?', G.name, [{ label: 'Löschen', run }]); },
+    bizWipe: () => { const hand = DB.biz.entries.filter((e) => !e.fp).length; ask('Alle geschäftlichen Buchungen löschen?', 'Was aus Bankdateien stammt, zählt danach wieder zu deinem privaten Geld.' + (hand ? ' ' + (hand === 1 ? 'Eine von Hand eingetragene Buchung ist' : hand + ' von Hand eingetragene Buchungen sind') + ' dann weg.' : '') + ' Deine Stichworte bleiben.', [{ label: 'Löschen', run: async () => { Biz.drop(new Set(DB.biz.entries.map((e) => e.id))); if (await commit()) { drawBon(); drawPanel(); } } }]); },
+    wordFor: (a) => { const row = I.rows.find((x) => x.fp === a); W = { id: '', fp: a, text: Biz.general(row.name) || row.name, side: row.cents > 0 ? 'in' : 'out' }; drawPanel(); $('w-text').scrollIntoView({ block: 'center' }); },
+    wordNew: () => { W = { id: '', fp: '', text: '', side: 'both' }; drawPanel(); $('w-text').focus(); },
+    wordEdit: (a) => { const w = DB.biz.words.find((x) => x.id === a); W = { ...w, fp: '' }; drawPanel(); $('w-text').focus(); },
+    wordFill: (a) => { W.text = a; drawPanel(); },
+    wordSide: (a) => { W.side = a; drawPanel(); },
+    wordDigits: () => { W.text = Biz.general(W.text); drawPanel(); $('w-text').focus(); },
+    wordStop: () => { W = null; drawPanel(); },
+    wordSave: async () => {
+      const bad = Biz.problem(W.text, W.id);
+      if (bad) { $('w-preview').textContent = bad; $('w-preview').className = 'error'; return $('w-text').focus(); }
+      const w = Biz.cleanWord({ id: W.id || newId(), text: W.text, side: W.side });
+      DB.biz.words = W.id ? DB.biz.words.map((x) => x.id === w.id ? w : x) : [...DB.biz.words, w];
+      W = null;
+      if (!await commit()) return;
+      if (I) recount();
+      drawPanel(); toast('Gemerkt: ' + w.text + '.');
+    },
+    wordDrop: async () => { DB.biz.words = DB.biz.words.filter((x) => x.id !== W.id); W = null; if (await commit()) drawPanel(); },
     excelMonths: () => Exchange.offer(Exchange.monthsExcel(), 'kassensturz-rueckblick.xlsx'),
     forget: async (a) => { delete DB.rules[a]; if (await commit()) drawPanel(); },
     unignore: async () => { DB.ignored = []; if (await commit()) drawPanel(); },
@@ -531,6 +713,9 @@ const UI = (() => {
   document.addEventListener('input', (e) => {
     const el = e.target, k = el.dataset.f;
     if (F && el.dataset.part) { F.shares.find((x) => x.id === el.dataset.part).text = el.value; $('form-error').hidden = true; $('calc').innerHTML = amt(hintText()); return; }
+    if (G && el.dataset.g) { G[el.dataset.g] = el.value; $('form-error').hidden = true; return; }
+    if (W && el.id === 'w-text') { W.text = el.value; $('w-preview').className = 'hint'; $('w-preview').innerHTML = wordPreview(); $('w-digits').hidden = !/\d/.test(W.text); return; }
+    if (I && el.id === 'biz-q') { I.q = el.value; $('biz-list').innerHTML = bizOthers(); return; }
     if (I && el.dataset.sname) { I.found.find((s) => s.id === el.dataset.sname).name = el.value; return; }
     if (!F || !k) return;
     const v = el.type === 'checkbox' ? el.checked : el.value;
@@ -551,7 +736,10 @@ const UI = (() => {
       drawPanel(); }
     else if (I && d.save !== undefined) { const t = I.transfers.find((x) => x.key === d.save); t.on = el.checked; if (!t.on && !t.why) t.why = ''; const other = I.shares.find((x) => x.key === d.save); if (other && t.on) other.on = false; recount(); drawPanel(); }
     else if (I && d.share !== undefined) { const t = I.shares.find((x) => x.key === d.share); t.on = el.checked; const other = I.transfers.find((x) => x.key === d.share); if (other && t.on) other.on = false; recount(); drawPanel(); }
+    else if (I && d.biz) { const ids = d.biz.split(' '); ids.forEach((k) => I.over.set(k, el.checked)); if (W && ids.includes(W.fp)) W = null; recount(); drawPanel(); }
+    else if (I && d.keep) { if (el.checked) I.keep.delete(d.keep); else I.keep.add(d.keep); }
     else if (I && d.month) { if (el.checked) I.pickMonths.add(d.month); else I.pickMonths.delete(d.month); drawPanel(); }
+    else if (I && d.stype && el.value === 'biz') { const s = I.found.find((x) => x.id === d.stype), rows = I.rows.filter((r) => r.key === s.key && (r.cents > 0) === (s.type === 'in')); rows.forEach((r) => I.over.set(r.fp, true)); recount(); drawPanel(); toast(rows.length === 1 ? 'Die Buchung zählt jetzt als geschäftlich.' : rows.length + ' Buchungen zählen jetzt als geschäftlich.'); }
     else if (I && d.stype) { const s = I.found.find((x) => x.id === d.stype); s.type = el.value; s.cat = ''; s.touched = true; s.pick = 'yes'; const t = I.transfers.find((x) => x.key === s.key); if (t && t.on !== (el.value === 'save')) { t.on = el.value === 'save'; const type = s.type; recount(); I.found.filter((x) => x.key === t.key).forEach((x) => { x.type = type; }); } drawPanel(); }
     else if (d.assign) { actions.personToggle(d.assign); }
     else if (el.id === 'p-exact') { People.get(arg).exact = el.checked; if (await commit()) { drawBon(); drawPanel(); } }
@@ -572,6 +760,8 @@ const UI = (() => {
       if (CATS[type].includes(old)) DB.catAlias[type + '|' + old] = name;
       if (await commit()) toast('Umbenannt in ' + name + '.');
     }
+    else if (d.set === 'biz') { DB.biz.on = el.checked; DB.biz.asked = true; if (await commit()) { drawBon(); drawPanel(); } }
+    else if (d.set === 'tax') { DB.biz.tax = Number(el.value); if (await commit()) drawBon(); }
     else if (d.set === 'look') { Look.set(el.value); }
     else if (d.set === 'lock') { DB.lock = Number(el.value); await commit(); touch(); }
     else if (el.id === 'file' && el.files[0]) takeFile(el.files[0]);
@@ -582,6 +772,9 @@ const UI = (() => {
     if (F) F.open = e.target.open ? F.open + ' ' + c : F.open.replaceAll(c, '');
     if (I && c === 'cols') I.columns = e.target.open;
     if (I && c === 'others') I.others = e.target.open;
+    if (I && c === 'biz') I.bizOpen = e.target.open;
+    if (I && c.startsWith('bg-')) { if (e.target.open) I.singles.add(c); else I.singles.delete(c); }
+    if (I && c === 'sure') I.sure = e.target.open;
     if (I && c === 'credits') I.credits = e.target.open;
   }, true);
   const takeFile = async (file) => {
@@ -602,11 +795,21 @@ const UI = (() => {
     ask((list.length === 1 ? '1 Posten' : list.length + ' Posten') + ' laden?', [r.added && r.added + ' neu', r.updated && r.updated + ' schon da, werden aktualisiert', bad && bad + ' Zeilen nicht lesbar'].filter(Boolean).join('\n'), [{ label: 'Laden', run: async () => { DB.items = r.items; adoptNames(DB.items, DB.people); DB.items.forEach((x) => { if (x.cat) x.cat = addCat(x.type, x.cat); }); if (await commit()) { leave(); toast('Geladen.'); } } }]);
   };
   const forms = {
-    create: (f) => { const p = newPassword(); if (p) return working(f, async () => { DB = cleanDb(null); const c = await Vault.create(p, DB); demo = false; gate = ''; view = 'bon'; Cloud.changed(); showCode(c); }); },
+    create: (f) => { const p = newPassword(); if (p) return working(f, async () => { DB = cleanDb(null); const c = await Vault.create(p, DB); demo = false; gate = ''; view = 'bon'; asking = true; Cloud.changed(); showCode(c); }); },
     open: (f) => working(f, async () => { try { enter(await Vault.open($('pw').value)); } catch { say('Das Passwort stimmt nicht.'); $('pw').select(); } }),
     code: (f) => { const p = newPassword(); if (p) return working(f, async () => { let d; try { d = await Vault.openWithCode($('rec').value); } catch { return say('Der Ersatzschlüssel stimmt nicht.'); } DB = cleanDb(d); await Vault.changePassword(p, DB); Cloud.changed(); enter(DB); toast('Neues Passwort gespeichert.'); }); },
     password: (f) => { const p = newPassword(); if (p) return working(f, async () => { if (!await Vault.checkPassword($('pw0').value)) return say('Das bisherige Passwort stimmt nicht.'); await Vault.changePassword(p, DB); Cloud.changed(); drawPanel(); toast('Passwort geändert.'); }); },
     item: saveForm,
+    biz: async () => {
+      const fail = (text, id) => { $('form-error').textContent = text; $('form-error').hidden = false; $(id).focus(); }, cents = parseCents(G.amount), old = DB.biz.entries.find((e) => e.id === G.id);
+      if (!G.name.trim()) return fail('Gib einen Namen ein.', 'g-name');
+      if (!G.bank && !cents) return fail('Gib einen Betrag ein, z. B. 49,90.', 'g-amount');
+      if (!G.bank && !isDate(G.date)) return fail('Wähle ein Datum.', 'g-date');
+      const e = Biz.cleanEntry(G.bank ? { ...old, name: G.name } : { id: G.id || newId(), date: G.date, cents: G.side === 'in' ? cents : -cents, name: G.name, text: old ? old.text : '', fp: '' });
+      DB.biz.entries = old ? DB.biz.entries.map((x) => x.id === e.id ? e : x) : [...DB.biz.entries, e];
+      G = null; ym = e.date.slice(0, 7);
+      if (await commit()) { drawBon(); drawPanel(); toast('Gespeichert.'); }
+    },
     person: async () => { const name = catName($('new-person').value); if (!name) return; if (DB.people.some((p) => norm(p.name) === norm(name))) return toast('Diesen Namen gibt es schon.'); const p = People.add(name); if (await commit()) go('person', p.id); },
     cat: async (f) => {
       const type = f.dataset.type, name = catName(f.querySelector('input').value);
@@ -629,7 +832,8 @@ const UI = (() => {
     month: async () => {
       const [a, b, c] = ['m-in', 'm-out', 'm-saved'].map((id) => $(id).value.trim() ? parseCents($(id).value) : 0);
       if ([a, b, c].some(isNaN) || !(a + b)) { $('form-error').textContent = 'Trag Eingang und Ausgaben als Beträge ein, z. B. 2850,00.'; $('form-error').hidden = false; return; }
-      DB.months[arg] = { in: a, out: b, saved: c, shared: DB.months[arg] ? DB.months[arg].shared : 0, n: 0, partial: false, hand: true };
+      const old = DB.months[arg], extra = old && !DB.biz.on ? Biz.sum(Biz.outside(arg)) : { in: 0, out: 0 };
+      DB.months[arg] = cleanMonth({ in: a - extra.in, out: b - extra.out, saved: c, shared: old ? old.shared : 0, n: 0, partial: false, hand: true, ...(old && old.seen ? { seen: old.seen, gaps: old.gaps } : {}) });
       if (await commit()) { year = arg.slice(0, 4); go('jahr'); }
     }
   };
