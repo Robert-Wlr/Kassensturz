@@ -273,7 +273,7 @@ const UI = (() => {
       <p class="line"><span>Eingang</span><span>${amt(num(t.in))}</span></p><p class="line"><span>Ausgegeben</span><span>${amt(num(t.out))}</span></p>
       <div class="total"><span>${t.rest < 0 ? 'Drüber' : 'Übrig'}</span><strong class="${text.length > 9 ? 'long' : ''}${t.rest < 0 ? ' minus' : ''}">${amt(text)}</strong></div>
       <p class="line"><span>davon zurückgelegt</span><span>${amt(num(t.saved))}</span></p>
-      ${prev.n ? `<p class="line"><span>${year - 1} (${prev.n} Monate)</span><span>${amt(signed(prev.rest))}</span></p>` : ''}
+      ${prev.n ? `<p class="line"><span>${year - 1} (${prev.n === 1 ? '1 Monat' : prev.n + ' Monate'})</span><span>${amt(signed(prev.rest))}</span></p>` : ''}
       ${have.some((k) => DB.months[k].partial) ? '<p class="hint">Blasse Balken sind unvollständige Monate.</p>' : ''}` : ''}
       <button type="button" class="${have.length ? 'outline' : 'primary'}" data-act="go" data-arg="import">Bankdatei einlesen</button>
     </div></div>`;

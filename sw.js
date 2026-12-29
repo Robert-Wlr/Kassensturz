@@ -2,7 +2,7 @@
 
 // Offline-Start: App-Dateien liegen im Cache und werden im Hintergrund aktualisiert.
 // Bei jeder neuen Version die Nummer erhöhen. Es liegen nur App-Dateien im Cache, nie deine Daten.
-const CACHE = 'kassensturz-3';
+const CACHE = 'kassensturz-4';
 const FILES = ['./', 'style.css', 'config.js', 'js/basis.js', 'js/tresor.js', 'js/excel.js', 'js/bank.js', 'js/demo.js', 'js/austausch.js', 'js/dropbox.js', 'js/app.js', 'manifest.webmanifest', 'fonts/jetbrains-mono.woff2', 'icons/logo.svg', 'icons/app-180.png', 'icons/app-192.png', 'icons/app-512.png', 'icons/app-512-maskable.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 // Nur eigene Caches aufräumen: Unter derselben Adresse laufen noch andere Apps.
