@@ -29,6 +29,10 @@ https://robert-wlr.github.io/Kassensturz/ · [Alles auf einen Blick](https://rob
 3. **Settings → Redirect URIs:** `https://robert-wlr.github.io/Kassensturz/` eintragen, **Add**
 4. Den **App key** in `config.js` eintragen. Das App secret wird nicht gebraucht.
 
+## Mehrere Geräte
+
+Auf dem neuen Gerät **Aus Dropbox laden** wählen, anmelden, Passwort eingeben. Abgeglichen wird beim Entsperren, beim Zurückkehren, nach jeder Änderung und alle 20 Sekunden, solange die App offen ist. Änderungen an verschiedenen Einträgen werden zusammengeführt. Nur wenn derselbe Eintrag auf zwei Geräten verschieden geändert wurde, fragt die App nach. Der Passkey gilt pro Gerät.
+
 ## Neue Version hochladen
 
 In `sw.js` die Nummer bei `CACHE` erhöhen, sonst zeigen installierte Apps zunächst die alte Version.

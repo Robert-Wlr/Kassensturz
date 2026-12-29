@@ -113,6 +113,27 @@ const addCat = (type, name) => {
   return c;
 };
 
+/* ---------- Zwei Geräte zusammenführen ----------
+   base ist der letzte gemeinsame Stand. Was nur auf einer Seite geändert wurde, gilt. Liefert null, wenn beide Seiten
+   denselben Eintrag verschieden geändert haben, dann muss ein Mensch entscheiden. */
+const mergeDb = (base, mine, theirs) => {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  let clash = false;
+  const pick = (b, m, t) => { if (same(m, t) || same(t, b)) return m; if (same(m, b)) return t; clash = true; return m; };
+  const maps = (b, m, t) => Object.fromEntries([...new Set([...Object.keys(m), ...Object.keys(t)])].map((k) => [k, pick(b[k], m[k], t[k])]).filter(([, v]) => v !== undefined));
+  const lists = (b, m, t) => same(m, b) ? t : same(t, b) ? m : [...m.filter((x) => t.includes(x) || !b.includes(x)), ...t.filter((x) => !m.includes(x) && !b.includes(x))];
+  // „checked“ und „seen“ sind nur Merker des Abowächters: der spätere gilt, daran soll nichts scheitern
+  const byId = (d) => Object.fromEntries(d.items.map((x) => [x.id, x]));
+  const [b, m, t] = [base, mine, theirs].map(byId);
+  Object.keys(m).forEach((id) => { if (t[id]) ['checked', 'seen'].forEach((k) => { const v = m[id][k] > t[id][k] ? m[id][k] : t[id][k]; m[id] = { ...m[id], [k]: v }; t[id] = { ...t[id], [k]: v }; if (b[id]) b[id] = { ...b[id], [k]: v }; }); });
+  const out = {
+    ...mine, items: Object.values(maps(b, m, t)), months: maps(base.months, mine.months, theirs.months), rules: maps(base.rules, mine.rules, theirs.rules),
+    mappings: maps(base.mappings, mine.mappings, theirs.mappings), catAlias: maps(base.catAlias, mine.catAlias, theirs.catAlias), ignored: lists(base.ignored, mine.ignored, theirs.ignored),
+    cats: Object.fromEntries(Object.keys(TYPES).map((k) => [k, lists(base.cats[k], mine.cats[k], theirs.cats[k])])), lock: pick(base.lock, mine.lock, theirs.lock), mail: pick(base.mail, mine.mail, theirs.mail)
+  };
+  return clash ? null : cleanDb(out);
+};
+
 /* ---------- Rechnen ---------- */
 const share = (x) => x.members < 2 ? x.cents : x.own !== null ? x.own : x.cents / x.members;
 const average = (x) => x.unit === 'w' ? share(x) * 365.25 / 7 / 12 / x.every : share(x) / x.every;
