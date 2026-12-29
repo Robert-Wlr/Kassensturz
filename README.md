@@ -1,0 +1,34 @@
+# Kassensturz
+
+Was bleibt im Monat, wenn alles Feste durch ist? Kassensturz ist eine Web-App für regelmäßige Zahlungen: Einkünfte, Fixkosten, Abos und Ansparungen. Kein Kassenbuch für jeden Einkauf.
+
+https://robert-wlr.github.io/Kassensturz/
+
+- **Monatsbon:** Jahreszahlungen stehen im Monat der Abbuchung oder werden auf Wunsch verteilt. Eigene Rhythmen wie „alle 6 Wochen“ gehen auch.
+- **Abowächter:** Kündigungsfristen, Probezeiten, Preiserhöhungen und „Nutzt du das noch?“
+- **Was wäre, wenn:** Posten wegdenken und sehen, was mehr übrig bliebe
+- **Bankdatei einlesen:** CSV oder Excel. Die App erkennt regelmäßige Zahlungen, schlägt sie vor und merkt sich, was Ansparungen sind.
+- **Rückblick:** Was pro Monat und Jahr wirklich übrig blieb
+- **Austausch mit [Abostapel](https://github.com/Robert-Wlr/Abostapel)** in beide Richtungen
+
+## Datenschutz
+
+- Alles wird im Browser gerechnet. Es gibt keinen Server, keine Statistik und keine fremden Schriften.
+- Gespeichert wird nur verschlüsselt (AES-256-GCM). Der Schlüssel hängt am Passwort (PBKDF2, 600.000 Runden), am Ersatzschlüssel und auf Wunsch am Passkey des Geräts.
+- Aus Bankdateien bleiben nur angenommene Posten, Monatssummen und gemerkte Empfängernamen. Die Buchungen selbst werden nicht gespeichert.
+- In Dropbox liegt nur die verschlüsselte Datei `Kassensturz.json`. Die einzige Verbindung nach außen geht zu Dropbox.
+- Unverschlüsselt sind nur Dateien, die du selbst als Excel oder für Abostapel speicherst.
+- Ohne Passwort, Ersatzschlüssel und Passkey sind die Daten verloren.
+
+## Dropbox einrichten
+
+1. https://www.dropbox.com/developers/apps → **Create app** → **Scoped access** → **App folder**
+2. **Permissions:** `files.content.write` und `files.content.read` anhaken, **Submit**
+3. **Settings → Redirect URIs:** `https://robert-wlr.github.io/Kassensturz/` eintragen, **Add**
+4. Den **App key** in `config.js` eintragen. Das App secret wird nicht gebraucht.
+
+## Neue Version hochladen
+
+In `sw.js` die Nummer bei `CACHE` erhöhen, sonst zeigen installierte Apps zunächst die alte Version.
+
+Schrift: JetBrains Mono (SIL Open Font License, siehe `fonts/OFL.txt`)

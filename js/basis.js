@@ -1,0 +1,168 @@
+'use strict';
+
+/* ---------- Kleine Helfer ---------- */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const norm = (s) => String(s ?? '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } },
+  del: (k) => { try { localStorage.removeItem(k); } catch { /* egal */ } }
+};
+
+/* ---------- Datum: JJJJ-MM-TT, gerechnet in UTC. Monate als JJJJ-MM ---------- */
+const DAY = 86400000;
+const toDay = (iso) => Date.parse(iso + 'T00:00:00Z') / DAY;
+const fromDay = (n) => new Date(n * DAY).toISOString().slice(0, 10);
+const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(toDay(s)) && fromDay(toDay(s)) === s;
+const isMonth = (s) => typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
+const today = () => { const d = new Date(); return fromDay(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY); };
+const thisMonth = () => today().slice(0, 7);
+const addMonths = (iso, count) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m + count, 0)).getUTCDate();
+  return fromDay(Date.UTC(y, m - 1 + count, Math.min(d, last)) / DAY);
+};
+const shiftMonth = (ym, n) => addMonths(ym + '-01', n).slice(0, 7);
+const monthNo = (ym) => { const [y, m] = ym.split('-').map(Number); return y * 12 + m; };
+const monthName = (ym, year = true) => new Date(ym + '-01T00:00:00Z').toLocaleDateString('de-DE', { month: 'long', year: year ? 'numeric' : undefined, timeZone: 'UTC' });
+const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+const german = (iso) => iso.split('-').reverse().join('.');
+const longDate = (iso) => new Date(iso + 'T00:00:00Z').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: iso.slice(0, 4) === today().slice(0, 4) ? undefined : 'numeric', timeZone: 'UTC' });
+const daysTo = (iso) => toDay(iso) - toDay(today());
+const inDays = (iso) => { const n = daysTo(iso); return n === 0 ? 'heute' : n === 1 ? 'morgen' : 'in ' + n + ' Tagen'; };
+
+/* ---------- Geld: gespeichert in Cent ---------- */
+const parseCents = (text) => {
+  let t = String(text).replace(/[\s€]|EUR/g, '').replace(/−/g, '-');
+  if (/^-?\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(t)) t = t.replace(/\./g, '');
+  t = t.replace(',', '.');
+  return /^\d+(\.\d{0,2})?$/.test(t) ? Math.round(Number(t) * 100) : NaN;
+};
+const num = (cents) => (Math.round(cents) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace('-', '−');
+const plain = (cents) => (cents / 100).toFixed(2).replace('.', ',');
+const euro = (cents) => num(cents) + ' €';
+const signed = (cents) => (cents > 0 ? '+' : '') + num(cents);
+// Beträge stecken immer in .amt, damit der Diskret-Knopf sie unkenntlich machen kann
+const amt = (text) => '<span class="amt">' + esc(text) + '</span>';
+
+/* ---------- Datenmodell ---------- */
+const TYPES = { in: { name: 'Einkünfte', one: 'Einkunft' }, fix: { name: 'Fixkosten', one: 'Fixkosten' }, abo: { name: 'Abos', one: 'Abo' }, save: { name: 'Zurückgelegt', one: 'Ansparung' } };
+const CATS = {
+  in: ['Gehalt', 'Nebenjob', 'Familie und Staat', 'Kapital und Miete', 'Sonstiges'],
+  fix: ['Wohnen', 'Energie', 'Versicherung', 'Mobilität', 'Internet und Telefon', 'Rate oder Kredit', 'Steuern und Gebühren', 'Spende', 'Sonstiges'],
+  abo: ['Streaming', 'Software', 'Sport', 'Medien', 'Mitgliedschaft', 'Sonstiges'],
+  save: ['ETF und Aktien', 'Tagesgeld', 'Altersvorsorge', 'Sparziel', 'Sonstiges']
+};
+const RHYTHMS = [['1m', 'monatlich'], ['3m', 'alle 3 Monate'], ['6m', 'halbjährlich'], ['12m', 'jährlich']];
+const rhythmText = (x) => {
+  const known = RHYTHMS.find(([k]) => k === x.every + x.unit);
+  return known ? known[1] : 'alle ' + (x.every === 1 ? '' : x.every + ' ') + (x.unit === 'w' ? (x.every === 1 ? 'Woche' : 'Wochen') : 'Monate');
+};
+const isMonthly = (x) => x.every === 1 && x.unit === 'm';
+const whole = (n, min, max, or) => Number.isInteger(n) && n >= min && n <= max ? n : or;
+const date = (s) => isDate(s) ? s : '';
+const MAX_MEMBERS = 12;
+const cleanItem = (x) => {
+  if (!x || typeof x !== 'object' || !TYPES[x.type] || typeof x.name !== 'string' || !x.name.trim() || !Number.isInteger(x.cents) || x.cents <= 0) return null;
+  const members = whole(x.members, 1, MAX_MEMBERS, 1);
+  return {
+    id: typeof x.id === 'string' && x.id ? x.id.slice(0, 40) : newId(), type: x.type, name: x.name.trim().slice(0, 60), cents: x.cents,
+    every: whole(x.every, 1, 60, 1), unit: x.unit === 'w' ? 'w' : 'm', spread: x.spread === true, next: date(x.next), until: date(x.until),
+    cat: CATS[x.type].includes(x.cat) ? x.cat : '', counted: x.counted !== false, deduct: x.deduct !== false,
+    members, own: members > 1 ? whole(x.own, 0, 1e9, null) : null, names: (Array.isArray(x.names) ? x.names : []).slice(0, members - 1).map((n) => String(n ?? '').trim().slice(0, 40)),
+    cancelled: x.cancelled === true, end: date(x.end), notice: whole(x.notice, 0, 999, 0), noticeUnit: ['d', 'w', 'm'].includes(x.noticeUnit) ? x.noticeUnit : 'm', renew: whole(x.renew, 0, 120, 1), lead: whole(x.lead, 1, 366, 14),
+    trial: date(x.trial), checked: date(x.checked) || today(), seen: date(x.seen),
+    goal: whole(x.goal, 0, 1e11, 0), saved: whole(x.saved, 0, 1e11, 0),
+    history: (Array.isArray(x.history) ? x.history : []).filter((h) => h && isDate(h.date) && Number.isInteger(h.cents)).slice(-20).map((h) => ({ date: h.date, cents: h.cents })),
+    key: typeof x.key === 'string' ? x.key.slice(0, 80) : '',
+    // Aussehen aus Abostapel: wird hier nicht gezeigt, geht beim Austausch aber nicht verloren
+    look: x.look && typeof x.look === 'object' ? { custom: x.look.custom, ownColor: x.look.ownColor, useBrand: x.look.useBrand, brand: x.look.brand, image: x.look.image, web: x.look.web, start: x.look.start, term: x.look.term } : null
+  };
+};
+const cleanMonth = (m) => m && ['in', 'out', 'saved'].every((k) => Number.isInteger(m[k])) ? { in: m.in, out: m.out, saved: m.saved, n: whole(m.n, 0, 1e6, 0), partial: m.partial === true, hand: m.hand === true } : null;
+const cleanDb = (d) => {
+  const out = { v: 1, items: [], months: {}, rules: {}, ignored: [], mappings: {}, lock: 5 };
+  if (!d || typeof d !== 'object') return out;
+  const seen = new Set();
+  out.items = (Array.isArray(d.items) ? d.items : []).map(cleanItem).filter((x) => x && !seen.has(x.id) && seen.add(x.id));
+  Object.entries(d.months || {}).forEach(([k, m]) => { const c = isMonth(k) && cleanMonth(m); if (c) out.months[k] = c; });
+  Object.entries(d.rules || {}).forEach(([k, r]) => { if (r && (TYPES[r.type] || r.type === 'none')) out.rules[k.slice(0, 80)] = { type: r.type, name: String(r.name || k).slice(0, 60) }; });
+  out.ignored = (Array.isArray(d.ignored) ? d.ignored : []).filter((k) => typeof k === 'string').slice(-500);
+  Object.entries(d.mappings || {}).forEach(([k, m]) => { if (m && typeof m === 'object') out.mappings[k] = Object.fromEntries(Object.entries(m).filter(([, v]) => Number.isInteger(v))); });
+  out.lock = [1, 5, 15, 60, 0].includes(d.lock) ? d.lock : 5;
+  return out;
+};
+let DB = cleanDb(null);
+
+/* ---------- Rechnen ---------- */
+const share = (x) => x.members < 2 ? x.cents : x.own !== null ? x.own : x.cents / x.members;
+const average = (x) => x.unit === 'w' ? share(x) * 365.25 / 7 / 12 / x.every : share(x) / x.every;
+const lastDay = (x) => x.until || (x.end && (x.cancelled || (x.type === 'abo' && x.renew === 0)) ? x.end : '');
+const isOver = (x) => { const l = lastDay(x); return !!l && l < today(); };
+// Was fällt in diesem Monat an? Ohne bekanntes Datum wird ein seltener Posten gleichmäßig verteilt.
+const inMonth = (x, ym) => {
+  const last = lastDay(x);
+  if (last && last.slice(0, 7) < ym) return 0;
+  if (isMonthly(x)) return share(x);
+  if (x.spread || !x.next) return average(x);
+  if (x.unit === 'm') return (monthNo(ym) - monthNo(x.next.slice(0, 7))) % x.every === 0 ? share(x) : 0;
+  const step = x.every * 7, first = toDay(ym + '-01'), end = toDay(shiftMonth(ym, 1) + '-01'), a = toDay(x.next);
+  let hits = 0;
+  for (let d = first + (((a - first) % step) + step) % step; d < end; d += step) if (!last || d <= toDay(last)) hits++;
+  return hits * share(x);
+};
+const nextDate = (x, from = today()) => {
+  if (!x.next) return '';
+  if (x.next >= from) return x.next;
+  if (x.unit === 'w') { const s = x.every * 7; return fromDay(toDay(x.next) + Math.ceil((toDay(from) - toDay(x.next)) / s) * s); }
+  let k = Math.max(0, Math.floor((monthNo(from.slice(0, 7)) - monthNo(x.next.slice(0, 7))) / x.every));
+  while (addMonths(x.next, k * x.every) < from) k++;
+  return addMonths(x.next, k * x.every);
+};
+const totals = (ym, off = new Set()) => {
+  const t = { in: 0, fix: 0, abo: 0, save: 0, kept: 0 };
+  DB.items.forEach((x) => {
+    if (!x.counted || off.has(x.id)) return;
+    const c = inMonth(x, ym);
+    t[x.type] += c;
+    if (x.type === 'save' && !x.deduct) t.kept += c;
+  });
+  t.rest = t.in - t.fix - t.abo - (t.save - t.kept);
+  return t;
+};
+const goalText = (x) => {
+  const left = x.goal - x.saved, per = average(x);
+  if (!x.goal) return '';
+  if (left <= 0) return 'Ziel ' + num(x.goal) + ' erreicht';
+  return 'Ziel ' + num(x.goal) + ' im ' + monthName(shiftMonth(thisMonth(), Math.ceil(left / per)));
+};
+
+/* ---------- Abowächter ---------- */
+const beforeEnd = (end, n, unit) => !n ? end : unit === 'm' ? addMonths(end, -n) : fromDay(toDay(end) - n * (unit === 'w' ? 7 : 1));
+const contractOf = (x) => {
+  if (x.cancelled || !x.end) return null;
+  if (x.renew === 0) return { ends: x.end };
+  let k = 0, end = x.end;
+  while (beforeEnd(end, x.notice, x.noticeUnit) < today()) end = addMonths(x.end, ++k * x.renew);
+  if (k && x.renew === 1) return { open: true };
+  return { end, deadline: beforeEnd(end, x.notice, x.noticeUnit) };
+};
+const lastRise = (x) => { const h = x.history[x.history.length - 1]; return h && h.cents < x.cents && x.type !== 'in' && x.type !== 'save' ? h : null; };
+const watch = () => {
+  const list = [];
+  let asked = false;
+  DB.items.filter((x) => (x.type === 'abo' || x.type === 'fix') && !isOver(x) && !x.cancelled).forEach((x) => {
+    const c = contractOf(x), rise = lastRise(x);
+    if (x.trial && daysTo(x.trial) >= 0 && daysTo(x.trial) <= 7) list.push({ id: x.id, kind: 'trial', sort: x.trial, title: x.name + ': Probezeit endet', text: longDate(x.trial) + ', ' + inDays(x.trial) + '. Danach kostet es ' + euro(share(x)) + '.' });
+    if (c && c.deadline && daysTo(c.deadline) <= x.lead) list.push({ id: x.id, kind: 'end', sort: c.deadline, title: x.name + ' kündigen?', text: 'Möglich bis ' + longDate(c.deadline) + ', ' + inDays(c.deadline) + '.' });
+    if (rise && x.seen < rise.date && daysTo(rise.date) >= -90) list.push({ id: x.id, kind: 'rise', sort: '8', title: x.name + ' ist teurer geworden', text: num(rise.cents) + ' → ' + num(x.cents) + ', im Jahr ' + euro((x.cents - rise.cents) * (x.unit === 'w' ? 52 / x.every : 12 / x.every)) + ' mehr.' });
+    if (x.until && daysTo(x.until) >= 0 && daysTo(x.until) <= 45) list.push({ id: x.id, kind: 'until', sort: x.until, title: x.name + ' läuft aus', text: 'Letztes Mal bis ' + longDate(x.until) + '. Danach sind ' + euro(average(x)) + ' im Monat mehr frei.' });
+  });
+  // Höchstens eine „Nutzt du das noch?“-Frage auf einmal
+  DB.items.filter((x) => x.type === 'abo' && x.counted && !isOver(x) && !x.cancelled && daysTo(x.checked) <= -180).sort((a, b) => a.checked < b.checked ? -1 : 1).forEach((x) => {
+    if (!asked && !list.some((n) => n.id === x.id)) { asked = true; list.push({ id: x.id, kind: 'use', sort: '9', title: 'Nutzt du ' + x.name + ' noch?', text: 'Kostet dich ' + euro(average(x) * 12) + ' im Jahr.' }); }
+  });
+  return list.sort((a, b) => a.sort < b.sort ? -1 : 1);
+};
