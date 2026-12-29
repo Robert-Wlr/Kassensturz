@@ -2,7 +2,7 @@
 
 Was bleibt im Monat, wenn alles Feste durch ist? Kassensturz ist eine Web-App für regelmäßige Zahlungen: Einkünfte, Fixkosten, Abos und Ansparungen. Kein Kassenbuch für jeden Einkauf.
 
-https://robert-wlr.github.io/Kassensturz/
+https://robert-wlr.github.io/Kassensturz/ · [Alles auf einen Blick](https://robert-wlr.github.io/Kassensturz/about.html)
 
 - **Monatsbon:** Jahreszahlungen stehen im Monat der Abbuchung oder werden auf Wunsch verteilt. Eigene Rhythmen wie „alle 6 Wochen“ gehen auch.
 - **Abowächter:** Kündigungsfristen, Probezeiten, Preiserhöhungen und „Nutzt du das noch?“

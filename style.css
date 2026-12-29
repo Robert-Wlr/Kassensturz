@@ -83,6 +83,8 @@ ul { padding-top: 4px; }
 .sheet > .outline, .sheet > .primary { margin-top: 14px; }
 .text { min-height: 44px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; text-align: left; }
 .sheet > .text { display: block; }
+a.text { display: inline-flex; align-items: center; color: inherit; }
+.sheet > a.text { display: flex; width: fit-content; }
 .danger, .error { color: var(--red); }
 .error { font-weight: 700; margin: 8px 0; }
 .stack { display: grid; gap: 10px; margin-top: 16px; }

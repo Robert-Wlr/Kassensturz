@@ -41,8 +41,8 @@ const UI = (() => {
     if (pendingCode) body = `<h1>Dein Ersatzschlüssel</h1><p>Falls du dein Passwort vergisst, kommst du nur mit diesem Code wieder an deine Daten. Niemand kann ihn für dich zurücksetzen.</p><p class="code" id="code">${esc(pendingCode)}</p><div class="stack"><button type="button" class="outline" data-act="copyCode">Kopieren</button><button type="button" class="primary" data-act="codeDone">Ich habe ihn aufgeschrieben</button></div><p class="hint">Am besten auf Papier oder im Passwortmanager, nicht in Dropbox neben der Datei.</p>`;
     else if (gate === 'new') body = `<h1>Passwort festlegen</h1><p>Damit wird alles verschlüsselt, was du einträgst.</p><form data-form="create">${pw('pw1', 'Neues Passwort', 'new-password')}${pw('pw2', 'Noch einmal', 'new-password')}${msg}<button class="primary">Kassensturz anlegen</button></form><button type="button" class="text" data-act="gate" data-arg="">Zurück</button><p class="hint">Mindestens 10 Zeichen. Ein Satz aus mehreren Wörtern ist am sichersten.</p>`;
     else if (Vault.exists() && gate === 'code') body = `<h1>Mit Ersatzschlüssel öffnen</h1><form data-form="code">${field('Ersatzschlüssel', '<input id="rec" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="XXXX-XXXX-…">')}${pw('pw1', 'Neues Passwort', 'new-password')}${pw('pw2', 'Noch einmal', 'new-password')}${msg}<button class="primary">Öffnen und Passwort ändern</button></form><button type="button" class="text" data-act="gate" data-arg="">Zurück</button>`;
-    else if (Vault.exists()) body = `<h1>Kassensturz</h1><p>Der Bon ist verschlossen.</p>${Vault.hasPasskey() ? '<button type="button" class="primary" data-act="bioOpen">Mit Gesicht oder Finger öffnen</button>' : ''}<form data-form="open">${pw('pw', 'Passwort', 'current-password')}${msg}<button class="${Vault.hasPasskey() ? 'outline' : 'primary'}">Öffnen</button></form><div class="links"><button type="button" class="text" data-act="gate" data-arg="code">Passwort vergessen</button><button type="button" class="text" data-act="demo">Demo ansehen</button></div>`;
-    else body = `<h1>Kassensturz</h1><p>Was bleibt dir im Monat, wenn alles Feste durch ist?</p>${msg}<div class="stack"><button type="button" class="primary" data-act="gate" data-arg="new">Loslegen</button><button type="button" class="outline" data-act="demo">Erst die Demo ansehen</button></div><div class="tear"></div><p class="hint">Schon einen Kassensturz?</p><div class="links">${Cloud.ready() ? '<button type="button" class="text" data-act="cloudConnect">Aus Dropbox laden</button>' : ''}<button type="button" class="text" data-act="pick" data-arg="vault">Sicherung öffnen</button></div><p class="hint">Alles bleibt auf deinem Gerät und wird verschlüsselt. Bankdateien werden nur hier im Browser gelesen.</p>`;
+    else if (Vault.exists()) body = `<h1>Kassensturz</h1><p>Der Bon ist verschlossen.</p>${Vault.hasPasskey() ? '<button type="button" class="primary" data-act="bioOpen">Mit Gesicht oder Finger öffnen</button>' : ''}<form data-form="open">${pw('pw', 'Passwort', 'current-password')}${msg}<button class="${Vault.hasPasskey() ? 'outline' : 'primary'}">Öffnen</button></form><div class="links"><button type="button" class="text" data-act="gate" data-arg="code">Passwort vergessen</button><button type="button" class="text" data-act="demo">Demo ansehen</button><a class="text" href="about.html">Was Kassensturz kann</a></div>`;
+    else body = `<h1>Kassensturz</h1><p>Was bleibt dir im Monat, wenn alles Feste durch ist?</p>${msg}<div class="stack"><button type="button" class="primary" data-act="gate" data-arg="new">Loslegen</button><button type="button" class="outline" data-act="demo">Erst die Demo ansehen</button></div><div class="tear"></div><p class="hint">Schon einen Kassensturz?</p><div class="links">${Cloud.ready() ? '<button type="button" class="text" data-act="cloudConnect">Aus Dropbox laden</button>' : ''}<button type="button" class="text" data-act="pick" data-arg="vault">Sicherung öffnen</button></div><p class="hint">Alles bleibt auf deinem Gerät und wird verschlüsselt. Bankdateien werden nur hier im Browser gelesen.</p><a class="text" href="about.html">Was Kassensturz kann</a>`;
     $('gate').innerHTML = `<div class="paper"><div class="sheet">${body}</div></div>`;
     const first = $('gate').querySelector('input');
     if (first && !Vault.hasPasskey() && matchMedia('(pointer: fine)').matches) first.focus();
@@ -303,7 +303,7 @@ const UI = (() => {
       ${rules.length ? block('Gelernt', `<p class="hint">So behandelt die App Überweisungen beim nächsten Einlesen.</p>${rules.map(([k, r]) => `<p class="line"><span>${esc(r.name)}<br><small>${r.type === 'save' ? 'Ansparung' : 'keine Ansparung'}</small></span><button type="button" class="text" data-act="forget" data-arg="${esc(k)}">Vergessen</button></p>`).join('')}`) : ''}
       ${DB.ignored.length ? `<button type="button" class="text" data-act="unignore">Abgelehnte Vorschläge wieder zeigen (${DB.ignored.length})</button>` : ''}
       ${demo ? '' : block('Alles löschen', '<button type="button" class="text danger" data-act="wipe">Kassensturz auf diesem Gerät löschen</button>')}
-      <p class="hint">Version ${esc(CONFIG.version)}</p>
+      <a class="text" href="about.html">Was Kassensturz kann</a><p class="hint">Version ${esc(CONFIG.version)}</p>
     </div></div>`;
   };
 
@@ -473,7 +473,9 @@ const UI = (() => {
   const start = async () => {
     setDiscreet(store.get('kassensturz-diskret') === '1');
     history.replaceState(null, '');
-    if (window.KASSENSTURZ_DEMO) actions.demo(); else drawGate();
+    const wantDemo = location.hash === '#demo';
+    if (wantDemo) history.replaceState(null, '', location.pathname);
+    if (wantDemo) actions.demo(); else drawGate();
     const text = await Cloud.finishLogin();
     if (text) { drawGate(); toast(text); }
     cloudChanged();
@@ -482,7 +484,7 @@ const UI = (() => {
 })();
 UI.start();
 
-if ('serviceWorker' in navigator && !window.KASSENSTURZ_DEMO) {
+if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
   }).catch(() => {});
