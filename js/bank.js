@@ -190,7 +190,10 @@ const Bank = (() => {
     if (parts.length < 2 || rhythmOf(list.map((r) => r.date))) return;
     parts.forEach((g) => g.forEach((r) => { r.key = r.base + '#' + r.sig; }));
   });
-  const ruleFor = (row, rules) => rules[row.base + '#' + row.sig] || rules[row.base];
+  const ruleFor = (row, rules) => { const r = rules[row.base + '#' + row.sig] || rules[row.base]; return r && r.type === 'save' && wrongSave(row) ? undefined : r; };
+  // Bis Version 1.10 landeten Edeka („deka“) und Kartenzahlungen der DKB bei den Ansparungen. Was davon gelernt wurde, gilt nicht mehr.
+  const wrongSave = (row) => cardText(row) || (/edeka/.test(norm(row.payee)) && !/\bdeka/.test(norm(row.payee)));
+  const forgetWrong = (rows, rules) => rows.filter(wrongSave).forEach((r) => [r.base, r.base + '#' + r.sig].forEach((k) => { if (rules[k] && rules[k].type === 'save') delete rules[k]; }));
   const setRule = (rules, key, value) => {
     if (!key.includes('#')) Object.keys(rules).forEach((k) => { if (k.startsWith(key + '#')) delete rules[k]; });
     rules[key] = value;
@@ -212,13 +215,15 @@ const Bank = (() => {
   };
 
   /* ---------- Was ist es? ---------- */
-  const SAVE_AT = /trade republic|scalable|comdirect|flatex|degiro|consors|smartbroker|finanzen ?net zero|justtrade|union investment|deka(bank|\b)|fondsdepot|ebase|\bfnz\b|fil fonds|dws\b|allianz global invest|vanguard|ishares|growney|quirion|visualvest|oskar|whitebox|raisin|weltsparen|bitpanda|coinbase|interactive brokers|bausparkasse|\blbs\b|schwaebisch hall|wuestenrot|\bbhw\b|metallrente|riester/;
+  const SAVE_AT = /trade republic|scalable|comdirect|flatex|degiro|consors|smartbroker|finanzen ?net zero|justtrade|union investment|\bdeka(bank|\b)|fondsdepot|ebase|\bfnz\b|fil fonds|dws\b|allianz global invest|vanguard|ishares|growney|quirion|visualvest|oskar|whitebox|raisin|weltsparen|bitpanda|coinbase|interactive brokers|bausparkasse|\blbs\b|schwaebisch hall|wuestenrot|\bbhw\b|metallrente|riester/;
   const SAVE_TEXT = /\b(sparplan|sparrate|sparen|spareinlage|sparbuch|sparkonto|sparziel|ansparung|ansparen|etf|depot|wertpapier\w*|wp-kauf|fondssparen|fonds|tagesgeld|festgeld|geldmarkt|ruecklagen?|notgroschen|bausparen|bausparvertrag|altersvorsorge|vermoegenswirksam\w*|vl)\b/;
   const BANKISH = /\bbank\b|sparkasse|volksbank|raiffeisen|direktbank|\bing\b|\bdkb\b|\bn26\b|\bc24\b|postbank|\w+bank\b/;
   const NOT_SAVE = /kredit|darlehen|tilgung|\brate\b|leasing|zins|entgelt|gebuehr|kontofuehrung|abschluss|kreditkarte|miete/;
   // Liefert einen Grund, wenn eine Zahlung nach Ansparung aussieht. Kartenzahlungen zählen nie: Dort steht oft eine Bank als Dienstleister.
+  // Die DKB nennt Kartenzahlungen und Abhebungen nur im Verwendungszweck
+  const cardText = (row) => /debitkartenumsatz/.test(norm(row.purpose));
   const saveReason = (row) => {
-    if (isCard(row) || /paypal/.test(norm(row.payee))) return '';
+    if (isCard(row) || cardText(row) || /paypal/.test(norm(row.payee))) return '';
     const who = norm(row.payee), text = norm(row.purpose).replace(/\b(eref|mref|cred|iban|bic)\b.*$/, '');
     if (NOT_SAVE.test(text) || NOT_SAVE.test(who)) return '';
     if (SAVE_AT.test(who)) return 'geht an einen Broker oder eine Sparstelle';
@@ -325,8 +330,8 @@ const Bank = (() => {
     const on = rule ? rule.type === 'share' : isPerson(last);
     return { key, ...about(g), name: last.name, cents: g.reduce((t, r) => t + r.cents, 0), n: g.length, on, first: on };
   }).filter(Boolean).sort((a, b) => (b.on - a.on) || b.cents - a.cents);
-  // Wie zählt eine Buchung? b geschäftlich, s zurückgelegt, h Anteil anderer, i Eingang, o Ausgabe
-  const kindOf = (r, saveKeys, shareKeys) => r.biz ? 'b' : saveKeys.has(r.key) && !isCard(r) ? 's' : r.cents > 0 && shareKeys.has(r.key) && !isCard(r) ? 'h' : r.cents > 0 ? 'i' : 'o';
+  // Wie zählt eine Buchung? b geschäftlich, s zurückgelegt, h Anteil anderer, i Eingang, o Ausgabe, x zählt nicht mit
+  const kindOf = (r, saveKeys, shareKeys) => r.out ? 'x' : r.biz ? 'b' : saveKeys.has(r.key) && !isCard(r) ? 's' : r.cents > 0 && shareKeys.has(r.key) && !isCard(r) ? 'h' : r.cents > 0 ? 'i' : 'o';
   const count = (m, cents, kind, times = 1) => {
     const c = cents * times;
     if (kind === 's') m.saved -= c; else if (kind === 'h') { m.shared += c; m.out -= c; } else if (kind === 'i') m.in += c; else if (kind === 'o') m.out -= c;
@@ -347,7 +352,7 @@ const Bank = (() => {
     return months;
   };
   // Gespeicherten Monat ergänzen: Neues kommt dazu, anders Zugeordnetes wird umgebucht, der Rest bleibt.
-  // Mit only werden nur Buchungen umgebucht, die neu geschäftlich sind oder es nicht mehr sind.
+  // Mit only werden nur Buchungen umgebucht, die neu geschäftlich sind oder nicht mitzählen, oder umgekehrt.
   const extend = (old, fresh, rows, saveKeys, shareKeys, only = false) => {
     const m = { ...old, seen: { ...old.seen }, gaps: !old.seen || old.gaps === true };
     let added = 0, moved = 0;
@@ -355,7 +360,7 @@ const Bank = (() => {
       const now = kindOf(r, saveKeys, shareKeys), was = m.seen[r.fp];
       if (was === now) return;
       if (only) {
-        if (now !== 'b' && was !== 'b') return;
+        if (!'bx'.includes(now) && !(was && 'bx'.includes(was))) return;
         // In lückenhaften Monaten steckt die Buchung als private Zahl schon drin
         if (!was && !m.gaps) return;
         count(m, r.cents, was || (r.cents > 0 ? 'i' : 'o'), -1);
@@ -367,5 +372,5 @@ const Bank = (() => {
     if (!only) m.partial = old.partial && fresh.partial;
     return { m, added, moved };
   };
-  return { setRule, extend, isCard, read, rowsOf, recall, find, transfers, shares, monthly, FIELDS, whoIs, classify, cents, day, parseCsv, guess };
+  return { setRule, saveReason, forgetWrong, extend, isCard, read, rowsOf, recall, find, transfers, shares, monthly, FIELDS, whoIs, classify, cents, day, parseCsv, guess };
 })();

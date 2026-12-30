@@ -89,7 +89,7 @@ const cleanItem = (x) => {
   };
 };
 // in und out sind bereinigt: Was andere dir für geteilte Kosten überweisen (shared), ist schon von den Ausgaben abgezogen und zählt nicht als Eingang.
-const cleanMonth = (m) => m && ['in', 'out', 'saved'].every((k) => Number.isInteger(m[k])) ? { in: m.in, out: m.out, saved: m.saved, shared: whole(m.shared, 0, 1e12, 0), n: whole(m.n, 0, 1e6, 0), partial: m.partial === true, hand: m.hand === true, ...(m.seen && typeof m.seen === 'object' ? { seen: Object.fromEntries(Object.entries(m.seen).filter(([k, v]) => /^[a-z0-9]{1,16}$/.test(k) && /^[bshio]$/.test(v))), gaps: m.gaps === true } : {}) } : null;
+const cleanMonth = (m) => m && ['in', 'out', 'saved'].every((k) => Number.isInteger(m[k])) ? { in: m.in, out: m.out, saved: m.saved, shared: whole(m.shared, 0, 1e12, 0), n: whole(m.n, 0, 1e6, 0), partial: m.partial === true, hand: m.hand === true, ...(m.seen && typeof m.seen === 'object' ? { seen: Object.fromEntries(Object.entries(m.seen).filter(([k, v]) => /^[a-z0-9]{1,16}$/.test(k) && /^[bshiox]$/.test(v))), gaps: m.gaps === true } : {}) } : null;
 // seen: Prüfziffern der verrechneten Buchungen und wie sie gezählt wurden. So kommt beim nächsten Einlesen nichts doppelt dazu.
 // gaps: ein Monat aus einer älteren Version oder von Hand, bei dem die Prüfziffern nicht vollständig sind.
 // Namen in Personen umwandeln. Die Kennung hängt am Namen, damit zwei Geräte dieselbe Person nicht doppelt anlegen.
@@ -106,7 +106,7 @@ const adoptNames = (items, people) => {
   });
 };
 const cleanDb = (d) => {
-  const out = { v: 1, people: [], items: [], months: {}, rules: {}, ignored: [], mappings: {}, lock: 5, cats: Object.fromEntries(Object.entries(CATS).map(([t, l]) => [t, [...l]])), catAlias: {}, mail: null, biz: Biz.clean(null) };
+  const out = { v: 1, people: [], items: [], months: {}, rules: {}, ignored: [], mappings: {}, lock: 5, cats: Object.fromEntries(Object.entries(CATS).map(([t, l]) => [t, [...l]])), catAlias: {}, mail: null, biz: Biz.clean(null), out: Neutral.clean(null) };
   if (!d || typeof d !== 'object') return out;
   const seen = new Set();
   out.items = (Array.isArray(d.items) ? d.items : []).map(cleanItem).filter((x) => x && !seen.has(x.id) && seen.add(x.id));
@@ -125,6 +125,7 @@ const cleanDb = (d) => {
   Object.entries(d.catAlias || {}).forEach(([k, v]) => { if (typeof v === 'string') out.catAlias[k] = catName(v); });
   if (d.mail && /^[0-9a-f]{48}$/.test(d.mail.key)) out.mail = { key: d.mail.key, to: String(d.mail.to || '').slice(0, 120), url: String(d.mail.url || '').slice(0, 300) };
   out.biz = Biz.clean(d.biz);
+  out.out = Neutral.clean(d.out);
   out.lock = [1, 5, 15, 60, 0].includes(d.lock) ? d.lock : 5;
   return out;
 };
@@ -154,7 +155,7 @@ const mergeDb = (base, mine, theirs) => {
   const out = {
     ...mine, people: Object.values(maps(folk(base), folk(mine), folk(theirs))), items: Object.values(maps(b, m, t)), months: maps(base.months, mine.months, theirs.months), rules: maps(base.rules, mine.rules, theirs.rules),
     mappings: maps(base.mappings, mine.mappings, theirs.mappings), catAlias: maps(base.catAlias, mine.catAlias, theirs.catAlias), ignored: lists(base.ignored, mine.ignored, theirs.ignored),
-    cats: Object.fromEntries(Object.keys(TYPES).map((k) => [k, lists(base.cats[k], mine.cats[k], theirs.cats[k])])), lock: pick(base.lock, mine.lock, theirs.lock), mail: pick(base.mail, mine.mail, theirs.mail), biz: Biz.merge(base.biz, mine.biz, theirs.biz, pick, maps)
+    cats: Object.fromEntries(Object.keys(TYPES).map((k) => [k, lists(base.cats[k], mine.cats[k], theirs.cats[k])])), lock: pick(base.lock, mine.lock, theirs.lock), mail: pick(base.mail, mine.mail, theirs.mail), biz: Biz.merge(base.biz, mine.biz, theirs.biz, pick, maps), out: Neutral.merge(base.out, mine.out, theirs.out)
   };
   return clash ? null : cleanDb(out);
 };

@@ -35,8 +35,10 @@ const Biz = (() => {
   const problem = (s, id = '') => tokens(s).join('').length < 3 ? 'Nimm mindestens drei Buchstaben.' : DB.biz.words.some((w) => w.id !== id && tokens(w.text).join(' ') === tokens(s).join(' ')) ? 'Das steht schon auf deiner Liste.' : '';
 
   /* ---------- Erkennen ---------- */
-  const EARN = [[/\bhonorar/, 'Honorar im Betreff'], [/\b(rechnung|rechnungs\w*|invoice|re \d{2,}|rg \d{2,}|rnr)\b/, 'Rechnung im Betreff'], [/\b(gage|tantieme\w*|provision\w*|aufwandsentschaedigung\w*|uebungsleiter\w*|workshop\w*|vortrag\w*|lektorat\w*|autorenhonorar\w*|dozent\w*)\b/, 'klingt nach einem Auftrag']];
-  const SPEND = [[/\b(umsatzsteuer\w*|ust|gewerbesteuer\w*)\b/, 'Umsatz- oder Gewerbesteuer'], [/\b(webhosting|hosting|domain\w*|webspace|ionos|strato|hetzner|netcup|github|figma)\b/, 'Hosting oder Domain'], [/\b(berufshaftpflicht\w*|betriebshaftpflicht\w*|kuenstlersozialkasse|ihk|berufsgenossenschaft)\b/, 'beruflicher Beitrag']];
+  // Finanzämter kürzen ab: „UMS.ST“ wird zu „ums st“. Gilt für Zahlungen und Erstattungen.
+  const TAX = [/\b(umsatzsteuer\w*|ums ?st|ust|gewerbesteuer\w*|gew ?st)\b/, 'Umsatz- oder Gewerbesteuer'];
+  const EARN = [TAX, [/\bhonorar/, 'Honorar im Betreff'], [/\b(rechnung|rechnungs\w*|invoice|re \d{2,}|rg \d{2,}|rnr)\b/, 'Rechnung im Betreff'], [/\b(gage|tantieme\w*|provision\w*|aufwandsentschaedigung\w*|uebungsleiter\w*|workshop\w*|vortrag\w*|lektorat\w*|autorenhonorar\w*|dozent\w*)\b/, 'klingt nach einem Auftrag']];
+  const SPEND = [TAX, [/\b(webhost\w*|hosting|domain\w*|webspace|ionos|strato|hetzner|netcup|github|figma)\b/, 'Hosting oder Domain'], [/\b(meta platforms|meta ads|facebook ads|facebk|instagram ads|google ?ads|adwords|linkedin ads|tiktok ads)\b/, 'Werbung'], [/\b(berufshaftpflicht\w*|betriebshaftpflicht\w*|kuenstlersozialkasse|ihk|berufsgenossenschaft)\b/, 'beruflicher Beitrag']];
   const hint = (row) => { const t = words(row).join(' '), f = (row.cents > 0 ? EARN : SPEND).find(([re]) => re.test(t)); return f && !(row.cents > 0 && Bank.classify(row, {}).cat) ? f[1] : ''; };
   // Hier kauft man beruflich und privat. Das wird nie von allein zugeordnet, nur vorgeschlagen.
   const EITHER = /amazon|paypal|ebay|\bbahn\b|\bdb\b|apple|google|ikea|media ?markt|saturn|rewe|edeka|lidl|aldi|kaufland|\bdm\b|rossmann|tankstelle|aral|shell|bargeld/;
@@ -46,6 +48,7 @@ const Biz = (() => {
     const b = DB.biz, byFp = new Map(b.entries.filter((e) => e.fp).map((e) => [e.fp, e])), hand = b.entries.filter((e) => !e.fp), taken = new Set(), passed = new Set(b.passed);
     rows.forEach((r) => {
       const known = byFp.get(r.fp);
+      if (r.out) { words(r); r.twin = r.word = null; r.why = ''; r.biz = false; r.group = 'out'; return; }
       words(r);
       r.twin = null; r.why = ''; r.word = null;
       let auto = !!known;
@@ -75,7 +78,7 @@ const Biz = (() => {
         if (r.twin) Object.assign(r.twin, { fp: r.fp, date: r.date, text: r.twin.text || text(r.text, 100) });
         else b.entries.push(cleanEntry({ id: 'b-' + r.fp, date: r.date, cents: r.cents, name: r.name, text: r.text, fp: r.fp }));
       } else if (!r.biz && old) gone.add(old.id);
-      (groups[keyOf(r)] ||= []).push(r);
+      if (!r.out) (groups[keyOf(r)] ||= []).push(r);
     });
     b.entries = b.entries.filter((e) => !gone.has(e.id));
     // Was du beim Durchsehen ausgelassen hast, wird nicht noch einmal vorgeschlagen
