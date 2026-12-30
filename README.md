@@ -2,7 +2,7 @@
 
 Was bleibt im Monat, wenn alles Feste durch ist? Kassensturz ist eine Web-App für regelmäßige Zahlungen: Einkünfte, Fixkosten, Abos und Ansparungen. Kein Kassenbuch für jeden Einkauf.
 
-https://robert-wlr.github.io/Kassensturz/ · [Alles auf einen Blick](https://robert-wlr.github.io/Kassensturz/about.html)
+https://robert-wlr.github.io/Kassensturz/ · [Alles auf einen Blick](https://robert-wlr.github.io/Kassensturz/about.html) · [Hilfe](https://robert-wlr.github.io/Kassensturz/hilfe.html)
 
 - **Monatsbon:** Jahreszahlungen stehen im Monat der Abbuchung oder werden auf Wunsch verteilt. Eigene Rhythmen wie „alle 6 Wochen“ gehen auch.
 - **Abowächter:** Kündigungsfristen, Probezeiten, Preiserhöhungen und „Nutzt du das noch?“
@@ -41,6 +41,8 @@ Der Knopf oben rechts speichert offene Eingaben auf Wunsch, liest den Speicherst
 Auf dem neuen Gerät **Aus Dropbox laden** wählen, anmelden, Passwort eingeben. Abgeglichen wird beim Entsperren, beim Zurückkehren, nach jeder Änderung und alle 20 Sekunden, solange die App offen ist. Änderungen an verschiedenen Einträgen werden zusammengeführt. Nur wenn derselbe Eintrag auf zwei Geräten verschieden geändert wurde, fragt die App nach. Der Passkey gilt pro Gerät.
 
 ## Neue Version hochladen
+
+Ändert sich die Bedienung, auch `hilfe.html` anpassen. Die App zeigt genau diesen Text an.
 
 In `sw.js` die Nummer bei `CACHE` erhöhen, sonst zeigen installierte Apps zunächst die alte Version.
 

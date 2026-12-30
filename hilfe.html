@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
+  <title>Kassensturz: Hilfe</title>
+  <meta name="description" content="Anleitung zu Kassensturz: Posten, Bankdatei einlesen, Geschäftlich, Dropbox und häufige Fragen.">
+  <meta name="theme-color" content="#2438E8">
+  <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+  <script src="js/look.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js" defer></script>
+  <script src="js/hilfe.js" defer></script>
+</head>
+<body class="help-page">
+<header class="top"><a class="help-home" href="./">Kassensturz</a><a class="help-open" href="./">App öffnen</a></header>
+<main class="paper"><div class="sheet" id="help-root">
+<h1>Hilfe und Ideen</h1>
+<!-- Einzige Quelle der Anleitung: Die App zeigt diese Abschnitte unter Einstellungen > Hilfe an. -->
+<div id="help-list">
+
+<details id="start"><summary>Erste Schritte</summary><div>
+<ol><li>„Neu anfangen“ antippen und ein Passwort festlegen.</li>
+<li>Den Ersatzschlüssel aufschreiben. Ohne Passwort, Ersatzschlüssel oder eingerichtetes Gesicht oder Finger kommt niemand mehr an deine Daten.</li>
+<li>Entscheiden, ob du den Bereich „Geschäftlich“ brauchst. Das kannst du später in den Einstellungen ändern.</li>
+<li>Eine Bankdatei einlesen oder Posten über das Plus selbst eintragen.</li></ol>
+<p>Der Bon zeigt, was im Monat übrig bleibt, wenn alles Regelmäßige durch ist. Einzelne private Einkäufe trägst du nicht ein.</p>
+</div></details>
+
+<details id="posten"><summary>Posten eintragen und ändern</summary><div>
+<p>Tippe unten auf das Plus und wähle Einkunft, Fixkosten, Abo oder Ansparung. Zum Ändern tippst du den Posten auf dem Bon an.</p>
+<ul><li><strong>Wie oft:</strong> monatlich, jährlich oder ein eigener Rhythmus, etwa alle 6 Wochen. Seltene Beträge stehen im Monat der Abbuchung. Auf Wunsch verteilst du sie auf alle Monate.</li>
+<li><strong>Vertrag und Kündigung:</strong> Vertragsende und Frist eintragen, dann erinnert dich die App rechtzeitig.</li>
+<li><strong>Weitere Angaben:</strong> Hier wählst du „Auf dem Bon mitrechnen“ ab oder trägst bei Raten das letzte Mal ein.</li>
+<li><strong>Was wäre, wenn …:</strong> Streich Posten zur Probe und sieh, was mehr bliebe.</li></ul>
+</div></details>
+
+<details id="bankdatei"><summary>Bankdatei einlesen</summary><div>
+<ol><li>Speichere im Online-Banking deine Umsätze als CSV oder Excel.</li>
+<li>Tippe auf dem Bon auf „Bankdatei einlesen“ und wähle die Datei. Sie wird nur auf deinem Gerät gelesen.</li>
+<li>Kennt die App die Spalten deiner Bank nicht, ordnest du sie einmal zu. Das merkt sie sich.</li>
+<li>Geh die Abschnitte durch und setz die Haken: Geschäftlich, Zurückgelegt, Von anderen, Regelmäßige Zahlungen.</li>
+<li>Tippe unten auf „Übernehmen“.</li></ol>
+<p>Achte auf „Zurückgelegt?“. Gespartes zählt nicht als Ausgabe, deshalb ändert dieser Haken, was im Rückblick übrig bleibt.</p>
+</div></details>
+
+<details id="ergaenzen"><summary>Ergänzen oder ersetzen?</summary><div>
+<p>Die Frage kommt, wenn du Monate aus der Datei schon gespeichert hast.</p>
+<ul><li><strong>Ergänzen:</strong> Nur neue Buchungen kommen dazu, nichts zählt doppelt. Das passt auch für ein zweites Konto.</li>
+<li><strong>Ersetzen:</strong> Die Monate werden mit dieser Datei neu berechnet. Was von einem anderen Konto stammt, fällt dabei weg.</li></ul>
+<p>Bei Monaten aus einer älteren Version der App ist Ersetzen einmal nötig. Sie weiß dort nicht, welche Buchungen schon drin sind.</p>
+</div></details>
+
+<details id="geschaeftlich"><summary>Geschäftlich</summary><div>
+<p>Der Bereich hält Einnahmen und Ausgaben deiner Nebenprojekte getrennt von deinem privaten Geld. Einschalten: Einstellungen, „Nebenprojekte getrennt führen“.</p>
+<ul><li><strong>Auf dem Bon:</strong> Er steht unter „Bleibt privat“. Ein Tipp darauf öffnet den Monat mit allen Buchungen.</li>
+<li><strong>Von Hand:</strong> „Buchung eintragen“. Taucht sie später in der Bankdatei auf, erkennt die App sie, wenn Name und Betrag passen und höchstens eine Woche dazwischenliegt.</li>
+<li><strong>Beim Einlesen:</strong> Hak an, was dazugehört. „Einzeln ansehen“ zeigt die Buchungen hinter einem Namen, „Andere Buchung suchen“ findet den Rest.</li>
+<li><strong>Korrigieren:</strong> Buchung antippen. „Doch privat“ nimmt sie wieder heraus.</li>
+<li><strong>Steuerrücklage:</strong> ein Anteil von dem, was unterm Strich bleibt, voreingestellt sind 30 %. Das ist eine Merkhilfe, keine Steuerberechnung. In den Einstellungen änderst du den Anteil oder blendest ihn aus.</li>
+<li><strong>Excel:</strong> Einstellungen, „Buchungen als Excel“.</li></ul>
+<p>Rechnungen, Belege und Umsatzsteuer kann Kassensturz nicht. Eine Buchung gehört immer ganz zu privat oder ganz zu geschäftlich. Es zählen die Beträge vom Konto.</p>
+</div></details>
+
+<details id="stichworte"><summary>Namen und Stichworte</summary><div>
+<p>Damit ordnet die App Buchungen beim Einlesen von selbst als geschäftlich zu. Ein Name, eine Firma oder ein Wort aus dem Betreff genügt, eine IBAN brauchst du nicht.</p>
+<ul><li><strong>Anlegen:</strong> in „Geschäftlich“ unter „Namen und Stichworte“. Oder beim Einlesen eine Buchung anhaken und auf „Künftig automatisch erkennen“ tippen.</li>
+<li><strong>Allgemeiner machen:</strong> Datum und Nummern entfernen, sonst passt das Stichwort nur einmal.</li>
+<li><strong>Mehrere Wörter:</strong> Alle müssen in der Buchung vorkommen.</li>
+<li><strong>Trifft zu viel:</strong> Wähle ein genaueres Wort oder beschränke es auf Einnahmen oder Ausgaben.</li></ul>
+<p>Amazon, PayPal, Bahn und Ähnliches schlägt die App höchstens vor. Willst du sie immer zuordnen, leg ein Stichwort an.</p>
+</div></details>
+
+<details id="rueckblick"><summary>Rückblick</summary><div>
+<p>Er zeigt, was laut Konto in jedem Monat wirklich übrig blieb. Grundlage sind die Summen aus deiner Bankdatei, nicht die Posten auf dem Bon. Einen Monat kannst du auch von Hand nachtragen.</p>
+<p>Hast du geschäftliche Buchungen, schaltest du oben zwischen Alles, Privat und Geschäftlich um. Ein Tipp auf einen Monat zeigt die Einzelheiten.</p>
+</div></details>
+
+<details id="teilen"><summary>Kosten mit anderen teilen</summary><div>
+<p>Leg unter „Gemeinsame Kosten“ Personen an und hak an, was sie mittragen. Für jede Person entsteht eine einzige Summe. Auf dem Bon zählt nur dein Anteil.</p>
+<ul><li><strong>Ungleiche Anteile:</strong> im Posten unter „Geteilt mit“, als Betrag oder Prozent.</li>
+<li><strong>Jemand anderes zahlt die Rechnung:</strong> dort bei „Wer bezahlt die Rechnung?“ auswählen. Dein Anteil wird verrechnet.</li>
+<li><strong>Weitergeben:</strong> bei der Person auf „Aufstellung schicken“ tippen.</li></ul>
+</div></details>
+
+<details id="geraete"><summary>Dropbox und mehrere Geräte</summary><div>
+<ul><li><strong>Verbinden:</strong> Einstellungen, „Mit Dropbox verbinden“. Danach sichert die App jede Änderung von selbst. In deiner Dropbox liegt nur eine verschlüsselte Datei.</li>
+<li><strong>Neues Gerät:</strong> beim Start „Aus Dropbox laden“, anmelden, Passwort eingeben. Nimm überall dasselbe Dropbox-Konto.</li>
+<li><strong>Ohne Dropbox:</strong> In den Einstellungen unter „Sicherung“ speicherst du eine verschlüsselte Datei und öffnest sie auf dem anderen Gerät.</li></ul>
+<p>Meldet Dropbox „This app has reached its user limit“, muss der Entwickler von Kassensturz erst weitere Nutzer freischalten. Die App läuft trotzdem, deine Daten bleiben so lange auf dem Gerät.</p>
+</div></details>
+
+<details id="passwort"><summary>Passwort vergessen</summary><div>
+<p>Tippe auf der Startseite auf „Passwort vergessen“, gib deinen Ersatzschlüssel ein und leg ein neues Passwort fest.</p>
+<p>Fehlt auch der Ersatzschlüssel, hilft nur noch Gesicht oder Finger auf einem Gerät, auf dem du das eingerichtet hast. Sonst sind die Daten verloren. Niemand kann das Passwort für dich zurücksetzen.</p>
+</div></details>
+
+<details id="fragen"><summary>Etwas stimmt nicht</summary><div>
+<ul><li><strong>„Geschäftlich“ ist im laufenden Monat leer:</strong> Dort steht erst etwas, wenn du eine Bankdatei einliest oder eine Buchung einträgst.</li>
+<li><strong>Ein Posten zählt doppelt:</strong> Steht er auf dem Bon und zugleich unter „Geschäftlich“? Dann wähl beim Posten unter „Weitere Angaben“ das Mitrechnen ab.</li>
+<li><strong>Ein Vorschlag ist verschwunden:</strong> Abgelehntes holst du in den Einstellungen mit „Abgelehnte Vorschläge wieder zeigen“ zurück.</li>
+<li><strong>Eine Überweisung wird falsch behandelt:</strong> In den Einstellungen unter „Gelernt“ auf „Vergessen“ tippen und die Datei neu einlesen.</li>
+<li><strong>Eine Funktion fehlt:</strong> Lade die App neu. Die Version steht ganz unten in den Einstellungen.</li></ul>
+</div></details>
+
+<details id="claude"><summary>Fragen an Claude stellen</summary><div>
+<p>Mit einem eigenen Claude-Account kannst du Fragen zur App stellen und Ideen ausarbeiten. Leg dort ein Projekt an und füg diesen Text bei den Projektanweisungen ein:</p>
+<blockquote id="claude-text">Du hilfst mir bei der App Kassensturz. Lies vor jeder Antwort die aktuelle Anleitung: https://robert-wlr.github.io/Kassensturz/hilfe.html Antworte kurz, auf Deutsch und in einfachen Schritten. Steht etwas nicht in der Anleitung, sag das und erfinde keine Funktion. Frag mich nie nach Passwort, Ersatzschlüssel, IBAN oder echten Bankdaten, erfundene Beispiele genügen. Wenn ich eine Idee oder einen Fehler beschreibe, prüf zuerst, ob es dafür schon eine Funktion gibt. Stell höchstens drei Rückfragen und schreib dann einen kurzen Zettel zum Weiterschicken: Idee oder Fehler, wo in der App, welches Problem in welcher Situation, was passieren sollte, ein Beispiel mit erfundenen Zahlen, wie wichtig es mir ist. Programmiere nichts selbst.</blockquote>
+<p>Stell keine Bankdateien, Passwörter oder Kontonummern in den Chat.</p>
+</div></details>
+
+</div>
+</div></main>
+</body>
+</html>
